@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="bbb0e545ee2a"
+COREGSM_BUILD="b88451f8750f"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.95"
+COREGSM_VERSION="1.2.96"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -26291,9 +26291,10 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
-import { flagOf } from './gameNewsPlayerGeo.js';
+import { VERDICT_WORDS, cohorts, dropConclusion, dropHours, droppers, memoryTrend, outagesOf, pingSummary, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
+import { countryLabel } from '../monitoring/geo.js';
+import { publicBase } from '../admin/site.js';
 
 const H = 3_600_000;
 const DAY = 24 * H;
@@ -26404,16 +26405,8 @@ export function checkDroppers(serverId: number, now = Date.now()): string[] {
     db.prepare('INSERT INTO player_drop_alerts (platform_id, server_id, at) VALUES (?, ?, ?) ON CONFLICT(platform_id, server_id) DO UPDATE SET at = excluded.at').run(p.platformId, serverId, now);
     told.push(p.nick || p.platformId);
     if (!target) continue;
-    const name = serverLabel(serverId);
-    const lines = [
-      `Сервер **${name}**`,
-      `⏱️ **${p.timeouts}** таймаутов за 7 дней${p.today ? `, из них ${p.today} за последние сутки` : ''} — заметно чаще остальных игроков`,
-      ...(p.country ? [`🌍 Страна: ${flagOf(p.country)} ${p.country}`] : []),
-      ...(p.ping ? [`📶 Пинг перед последним обрывом: ${p.ping}`] : []),
-      'Обычно это интернет или маршрут самого игрока, а не сервер: у остальных обрывов намного меньше. Журнал: «Игровой плагин» → «Модерация» → «Входы и выходы».',
-    ];
     try {
-      enqueueAlert('update', name, { content: '', mention: 'none', embed: { title: `📶 Частые обрывы у игрока ${p.nick || p.platformId}`, description: lines.join('\n'), color: 0xf5b01e, timestamp: new Date(now).toISOString() } });
+      enqueueAlert('update', serverLabel(serverId), dropMessage(serverId, p, now));
     } catch { /* an alert must not stop the journal */ }
   }
   db.prepare('DELETE FROM player_drop_alerts WHERE at < ?').run(now - 30 * DAY);
@@ -26446,6 +26439,47 @@ export function playerReport(nick: string, now = Date.now()) {
   }
   const country = [...mine].reverse().find((r) => r.country)?.country ?? '';
   return { country, ping: usualPing(leaves.map((r) => r.ping)), leaves: leaves.length, timeouts: timeouts.length, avgTimeouts: avg, causes };
+}
+
+/**
+ * The message about a player who drops often: what it most likely is (the conclusion first), then the figures as fields — his drops
+ * against an average player, country, ping, the hours, the causes of his drops — and a button to his card on the site.
+ */
+export function dropMessage(serverId: number, p: ReturnType<typeof droppers>[number], now = Date.now()) {
+  const name = serverLabel(serverId);
+  const zone = panelTz();
+  // the verdicts of the outages of this server that took him
+  const causes = verdictCounts([]);
+  try {
+    const s = sourcesOf(serverId, now - 7 * DAY, now + 1);
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics, s.polls)) if (p.times.some((t) => t >= o.from && t <= o.to)) causes[o.verdict]++;
+  } catch { /* the message goes without them */ }
+  const verdict = dropConclusion(causes, p.pings);
+  const why = VERDICT_WORDS.filter(([v]) => causes[v] > 0).map(([v, w]) => `${w} ×${causes[v]}`).join('\n');
+  const ping = pingSummary(p.pings);
+  const hours = dropHours(p.times, (ts) => localParts(ts, zone).hour);
+  const fields = [
+    { name: '⏱️ Обрывы за 7 дней', value: `**${p.timeouts}**${p.today ? ` · за сутки ${p.today}` : ''}`, inline: true },
+    { name: '📊 У среднего игрока', value: String(p.avg).replace('.', ','), inline: true },
+    ...(p.country ? [{ name: '🌍 Страна', value: countryLabel(p.country), inline: true }] : []),
+    ...(ping ? [{ name: '📶 Пинг', value: ping, inline: false }] : []),
+    ...(hours ? [{ name: '🕐 Когда обрывается', value: hours, inline: false }] : []),
+    ...(why ? [{ name: '🔍 Причины обрывов', value: why, inline: false }] : []),
+  ];
+  const base = publicBase();
+  const nick = p.nick || p.platformId;
+  return {
+    content: '', mention: 'none' as const,
+    ...(base && p.nick ? { actions: [{ label: '🪪 Карточка игрока', url: `${base}/player/${encodeURIComponent(p.nick)}` }] } : {}),
+    embed: {
+      title: `📶 Частые обрывы · ${nick}`,
+      description: `🖥️ Сервер **${name}**\n\n💡 ${verdict.text.replace(/^\S+\s/, '')}`,
+      fields,
+      // red: many or many today; amber: a few; grey-blue: the server is to blame, not the player
+      color: verdict.kind === 'server' ? 0x5865f2 : p.timeouts >= 10 || p.today >= 5 ? 0xed4245 : 0xf5b01e,
+      timestamp: new Date(now).toISOString(),
+    },
+  };
 }
 
 export function registerGameNewsInsights({ app, admin }: { app: Express; admin: RequestHandler }): void {
@@ -26720,7 +26754,16 @@ export function cohorts(rows: ConnRow[], weekOf: (ts: number) => string, now: nu
 
 // ---------- a player who drops often ----------
 
-export interface Dropper { platformId: string; nick: string; timeouts: number; today: number; country: string; ping: string }
+export interface Dropper {
+  platformId: string; nick: string; timeouts: number; today: number; country: string;
+  /** the note of the ping of his last timeout */
+  ping: string;
+  /** the notes of the ping of all his timeouts, and their moments */
+  pings: string[];
+  times: number[];
+  /** timeouts of an average player who had any departure */
+  avg: number;
+}
 
 /**
  * Players with at least `least` timeouts in the period and at least three times the timeouts of an average player who had any
@@ -26730,20 +26773,64 @@ export function droppers(leaves: { ts: number; platform_id: string; nick: string
   const per = new Map<string, Dropper & { leaves: number }>();
   for (const l of leaves) {
     if (!l.platform_id) continue;
-    const p = per.get(l.platform_id) ?? { platformId: l.platform_id, nick: l.nick, timeouts: 0, today: 0, country: '', ping: '', leaves: 0 };
+    const p = per.get(l.platform_id) ?? { platformId: l.platform_id, nick: l.nick, timeouts: 0, today: 0, country: '', ping: '', pings: [], times: [], avg: 0, leaves: 0 };
     p.leaves++;
     if (l.nick) p.nick = l.nick;
     if (l.country) p.country = l.country;
     if (/^timeout/i.test(l.reason)) {
       p.timeouts++;
+      p.times.push(l.ts);
       if (l.ts >= dayStart) p.today++;
-      if (l.ping) p.ping = l.ping;
+      if (l.ping) { p.ping = l.ping; p.pings.push(l.ping); }
     }
     per.set(l.platform_id, p);
   }
   const all = [...per.values()];
   const avg = all.reduce((n, p) => n + p.timeouts, 0) / Math.max(1, all.length);
-  return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts).map(({ leaves: _l, ...p }) => p);
+  return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts)
+    .map(({ leaves: _l, ...p }) => ({ ...p, avg: Math.round(avg * 10) / 10 }));
+}
+
+const SERVER_SIDE: Verdict[] = ['save', 'freeze', 'net', 'ping_all', 'route'];
+
+/**
+ * What the drops of a player most likely are, by what the server saw and how his ping behaved before them:
+ * the server (most of his drops came with trouble of the server), a ping that grew (an unstable connection of the player),
+ * or a ping low and even until the cut (the connection was good: the game of the player hung or closed, his network switched).
+ */
+export function dropConclusion(c: Record<Verdict, number>, pings: string[]): { kind: 'server' | 'unstable' | 'sudden'; text: string } {
+  const all = Object.values(c).reduce((a, b) => a + b, 0);
+  const server = SERVER_SIDE.reduce((n, v) => n + c[v], 0);
+  if (all > 0 && server * 2 >= all) {
+    return { kind: 'server', text: '🖥️ Большая часть его обрывов совпала с проблемами сервера или сети хостера — дело не в игроке.' };
+  }
+  if (pings.some(pingGrew)) {
+    return { kind: 'unstable', text: '📉 Перед обрывами пинг резко рос — нестабильный интернет игрока: Wi-Fi, мобильная сеть или перегруженный канал.' };
+  }
+  const usual = usualPing(pings);
+  return {
+    kind: 'sudden',
+    text: usual != null && usual <= 30
+      ? '✂️ Пинг низкий и ровный до самого обрыва: связь была хорошей, обрыв внезапный. Похоже на вылет или зависание игры у игрока, переключение его сети или блокировку у провайдера — спросите игрока, что он видит в этот момент.'
+      : '✂️ Пинг ровный до самого обрыва: связь обрывается внезапно, без ухудшения — вылет игры, переключение сети или провайдер игрока.',
+  };
+}
+
+/** «обычно 6 мс → перед обрывом 5 мс» from the notes of the ping */
+export function pingSummary(pings: string[]): string {
+  const usual = usualPing(pings);
+  if (usual == null) return '';
+  const last = pings.length ? /за 10 с до выхода ([\d →]+) мс/.exec(pings[pings.length - 1])?.[1] : undefined;
+  const end = last ? Number(last.split('→').pop()!.trim()) : null;
+  const grew = pings.some(pingGrew);
+  return `обычно **${usual} мс**${end != null ? ` → перед обрывом ${end} мс` : ''}${grew ? ' · 📈 рос перед обрывами' : ' · ровный'}`;
+}
+
+/** the hours of the drops, most first: «`20:00` ×3 · `14:00` ×2» */
+export function dropHours(times: number[], hourOf: (ts: number) => number): string {
+  const by = new Map<number, number>();
+  for (const t of times) by.set(hourOf(t), (by.get(hourOf(t)) ?? 0) + 1);
+  return [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3).map(([h, n]) => `\`${String(h).padStart(2, '0')}:00\` ×${n}`).join(' · ');
 }
 
 // ---------- words ----------

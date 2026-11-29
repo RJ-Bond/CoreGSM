@@ -244,7 +244,16 @@ export function cohorts(rows: ConnRow[], weekOf: (ts: number) => string, now: nu
 
 // ---------- a player who drops often ----------
 
-export interface Dropper { platformId: string; nick: string; timeouts: number; today: number; country: string; ping: string }
+export interface Dropper {
+  platformId: string; nick: string; timeouts: number; today: number; country: string;
+  /** the note of the ping of his last timeout */
+  ping: string;
+  /** the notes of the ping of all his timeouts, and their moments */
+  pings: string[];
+  times: number[];
+  /** timeouts of an average player who had any departure */
+  avg: number;
+}
 
 /**
  * Players with at least `least` timeouts in the period and at least three times the timeouts of an average player who had any
@@ -254,20 +263,64 @@ export function droppers(leaves: { ts: number; platform_id: string; nick: string
   const per = new Map<string, Dropper & { leaves: number }>();
   for (const l of leaves) {
     if (!l.platform_id) continue;
-    const p = per.get(l.platform_id) ?? { platformId: l.platform_id, nick: l.nick, timeouts: 0, today: 0, country: '', ping: '', leaves: 0 };
+    const p = per.get(l.platform_id) ?? { platformId: l.platform_id, nick: l.nick, timeouts: 0, today: 0, country: '', ping: '', pings: [], times: [], avg: 0, leaves: 0 };
     p.leaves++;
     if (l.nick) p.nick = l.nick;
     if (l.country) p.country = l.country;
     if (/^timeout/i.test(l.reason)) {
       p.timeouts++;
+      p.times.push(l.ts);
       if (l.ts >= dayStart) p.today++;
-      if (l.ping) p.ping = l.ping;
+      if (l.ping) { p.ping = l.ping; p.pings.push(l.ping); }
     }
     per.set(l.platform_id, p);
   }
   const all = [...per.values()];
   const avg = all.reduce((n, p) => n + p.timeouts, 0) / Math.max(1, all.length);
-  return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts).map(({ leaves: _l, ...p }) => p);
+  return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts)
+    .map(({ leaves: _l, ...p }) => ({ ...p, avg: Math.round(avg * 10) / 10 }));
+}
+
+const SERVER_SIDE: Verdict[] = ['save', 'freeze', 'net', 'ping_all', 'route'];
+
+/**
+ * What the drops of a player most likely are, by what the server saw and how his ping behaved before them:
+ * the server (most of his drops came with trouble of the server), a ping that grew (an unstable connection of the player),
+ * or a ping low and even until the cut (the connection was good: the game of the player hung or closed, his network switched).
+ */
+export function dropConclusion(c: Record<Verdict, number>, pings: string[]): { kind: 'server' | 'unstable' | 'sudden'; text: string } {
+  const all = Object.values(c).reduce((a, b) => a + b, 0);
+  const server = SERVER_SIDE.reduce((n, v) => n + c[v], 0);
+  if (all > 0 && server * 2 >= all) {
+    return { kind: 'server', text: '🖥️ Большая часть его обрывов совпала с проблемами сервера или сети хостера — дело не в игроке.' };
+  }
+  if (pings.some(pingGrew)) {
+    return { kind: 'unstable', text: '📉 Перед обрывами пинг резко рос — нестабильный интернет игрока: Wi-Fi, мобильная сеть или перегруженный канал.' };
+  }
+  const usual = usualPing(pings);
+  return {
+    kind: 'sudden',
+    text: usual != null && usual <= 30
+      ? '✂️ Пинг низкий и ровный до самого обрыва: связь была хорошей, обрыв внезапный. Похоже на вылет или зависание игры у игрока, переключение его сети или блокировку у провайдера — спросите игрока, что он видит в этот момент.'
+      : '✂️ Пинг ровный до самого обрыва: связь обрывается внезапно, без ухудшения — вылет игры, переключение сети или провайдер игрока.',
+  };
+}
+
+/** «обычно 6 мс → перед обрывом 5 мс» from the notes of the ping */
+export function pingSummary(pings: string[]): string {
+  const usual = usualPing(pings);
+  if (usual == null) return '';
+  const last = pings.length ? /за 10 с до выхода ([\d →]+) мс/.exec(pings[pings.length - 1])?.[1] : undefined;
+  const end = last ? Number(last.split('→').pop()!.trim()) : null;
+  const grew = pings.some(pingGrew);
+  return `обычно **${usual} мс**${end != null ? ` → перед обрывом ${end} мс` : ''}${grew ? ' · 📈 рос перед обрывами' : ' · ровный'}`;
+}
+
+/** the hours of the drops, most first: «`20:00` ×3 · `14:00` ×2» */
+export function dropHours(times: number[], hourOf: (ts: number) => number): string {
+  const by = new Map<number, number>();
+  for (const t of times) by.set(hourOf(t), (by.get(hourOf(t)) ?? 0) + 1);
+  return [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3).map(([h, n]) => `\`${String(h).padStart(2, '0')}:00\` ×${n}`).join(' · ');
 }
 
 // ---------- words ----------

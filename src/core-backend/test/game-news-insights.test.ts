@@ -105,3 +105,21 @@ describe('the server seen from outside (the polls of the panel)', () => {
     assert.equal(r.outside?.state, 'ok');
   });
 });
+
+describe('the message about a player who drops often', () => {
+  const none = () => L.verdictCounts([]);
+  it('the conclusion: the server, an unstable connection or a sudden cut', () => {
+    const c = none(); c.save = 2; c.player = 1;
+    assert.equal(L.dropConclusion(c, []).kind, 'server');
+    assert.equal(L.dropConclusion(none(), ['обычно 48 мс, за 10 с до выхода 51 → 900 мс']).kind, 'unstable');
+    const s = L.dropConclusion(none(), ['обычно 6 мс, за 10 с до выхода 5 → 5 → 5 мс']);
+    assert.equal(s.kind, 'sudden');
+    assert.match(s.text, /связь была хорошей/);
+  });
+  it('the ping and the hours in short', () => {
+    assert.equal(L.pingSummary(['обычно 6 мс, за 10 с до выхода 5 → 5 → 5 мс']), 'обычно **6 мс** → перед обрывом 5 мс · ровный');
+    assert.equal(L.pingSummary([]), '');
+    const h = (ts: number) => new Date(ts).getUTCHours();
+    assert.equal(L.dropHours([T, T + 60_000, T + 2 * H, T + 3 * H, T + 3 * H + 1], h), '`15:00` ×2 · `18:00` ×2 · `17:00` ×1');
+  });
+});

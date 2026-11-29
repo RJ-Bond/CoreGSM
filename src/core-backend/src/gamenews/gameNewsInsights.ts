@@ -12,9 +12,10 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
-import { flagOf } from './gameNewsPlayerGeo.js';
+import { VERDICT_WORDS, cohorts, dropConclusion, dropHours, droppers, memoryTrend, outagesOf, pingSummary, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
+import { countryLabel } from '../monitoring/geo.js';
+import { publicBase } from '../admin/site.js';
 
 const H = 3_600_000;
 const DAY = 24 * H;
@@ -125,16 +126,8 @@ export function checkDroppers(serverId: number, now = Date.now()): string[] {
     db.prepare('INSERT INTO player_drop_alerts (platform_id, server_id, at) VALUES (?, ?, ?) ON CONFLICT(platform_id, server_id) DO UPDATE SET at = excluded.at').run(p.platformId, serverId, now);
     told.push(p.nick || p.platformId);
     if (!target) continue;
-    const name = serverLabel(serverId);
-    const lines = [
-      `Сервер **${name}**`,
-      `⏱️ **${p.timeouts}** таймаутов за 7 дней${p.today ? `, из них ${p.today} за последние сутки` : ''} — заметно чаще остальных игроков`,
-      ...(p.country ? [`🌍 Страна: ${flagOf(p.country)} ${p.country}`] : []),
-      ...(p.ping ? [`📶 Пинг перед последним обрывом: ${p.ping}`] : []),
-      'Обычно это интернет или маршрут самого игрока, а не сервер: у остальных обрывов намного меньше. Журнал: «Игровой плагин» → «Модерация» → «Входы и выходы».',
-    ];
     try {
-      enqueueAlert('update', name, { content: '', mention: 'none', embed: { title: `📶 Частые обрывы у игрока ${p.nick || p.platformId}`, description: lines.join('\n'), color: 0xf5b01e, timestamp: new Date(now).toISOString() } });
+      enqueueAlert('update', serverLabel(serverId), dropMessage(serverId, p, now));
     } catch { /* an alert must not stop the journal */ }
   }
   db.prepare('DELETE FROM player_drop_alerts WHERE at < ?').run(now - 30 * DAY);
@@ -167,6 +160,47 @@ export function playerReport(nick: string, now = Date.now()) {
   }
   const country = [...mine].reverse().find((r) => r.country)?.country ?? '';
   return { country, ping: usualPing(leaves.map((r) => r.ping)), leaves: leaves.length, timeouts: timeouts.length, avgTimeouts: avg, causes };
+}
+
+/**
+ * The message about a player who drops often: what it most likely is (the conclusion first), then the figures as fields — his drops
+ * against an average player, country, ping, the hours, the causes of his drops — and a button to his card on the site.
+ */
+export function dropMessage(serverId: number, p: ReturnType<typeof droppers>[number], now = Date.now()) {
+  const name = serverLabel(serverId);
+  const zone = panelTz();
+  // the verdicts of the outages of this server that took him
+  const causes = verdictCounts([]);
+  try {
+    const s = sourcesOf(serverId, now - 7 * DAY, now + 1);
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics, s.polls)) if (p.times.some((t) => t >= o.from && t <= o.to)) causes[o.verdict]++;
+  } catch { /* the message goes without them */ }
+  const verdict = dropConclusion(causes, p.pings);
+  const why = VERDICT_WORDS.filter(([v]) => causes[v] > 0).map(([v, w]) => `${w} ×${causes[v]}`).join('\n');
+  const ping = pingSummary(p.pings);
+  const hours = dropHours(p.times, (ts) => localParts(ts, zone).hour);
+  const fields = [
+    { name: '⏱️ Обрывы за 7 дней', value: `**${p.timeouts}**${p.today ? ` · за сутки ${p.today}` : ''}`, inline: true },
+    { name: '📊 У среднего игрока', value: String(p.avg).replace('.', ','), inline: true },
+    ...(p.country ? [{ name: '🌍 Страна', value: countryLabel(p.country), inline: true }] : []),
+    ...(ping ? [{ name: '📶 Пинг', value: ping, inline: false }] : []),
+    ...(hours ? [{ name: '🕐 Когда обрывается', value: hours, inline: false }] : []),
+    ...(why ? [{ name: '🔍 Причины обрывов', value: why, inline: false }] : []),
+  ];
+  const base = publicBase();
+  const nick = p.nick || p.platformId;
+  return {
+    content: '', mention: 'none' as const,
+    ...(base && p.nick ? { actions: [{ label: '🪪 Карточка игрока', url: `${base}/player/${encodeURIComponent(p.nick)}` }] } : {}),
+    embed: {
+      title: `📶 Частые обрывы · ${nick}`,
+      description: `🖥️ Сервер **${name}**\n\n💡 ${verdict.text.replace(/^\S+\s/, '')}`,
+      fields,
+      // red: many or many today; amber: a few; grey-blue: the server is to blame, not the player
+      color: verdict.kind === 'server' ? 0x5865f2 : p.timeouts >= 10 || p.today >= 5 ? 0xed4245 : 0xf5b01e,
+      timestamp: new Date(now).toISOString(),
+    },
+  };
 }
 
 export function registerGameNewsInsights({ app, admin }: { app: Express; admin: RequestHandler }): void {
