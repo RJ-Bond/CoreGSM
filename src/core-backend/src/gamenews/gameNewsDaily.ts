@@ -11,6 +11,7 @@ import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
 import { serverLabel } from './gameNewsVars.js';
+import { flagOf } from './gameNewsPlayerGeo.js';
 
 const DAY = 86_400_000;
 /** timeouts this close to each other are one outage (several players at once) */
@@ -25,7 +26,7 @@ export const dailyHour = (): number => {
 };
 const tz = () => getSetting('timezone') || process.env.TZ || 'Europe/Moscow';
 
-export interface ConnRow { ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string }
+export interface ConnRow { ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string; country?: string }
 export interface NoteRow { kind: string; text: string }
 
 export interface DayStats {
@@ -38,6 +39,10 @@ export interface DayStats {
   /** players with two or more timeouts, most first */
   repeat: { nick: string; n: number }[];
   notes: { net: number; stood: number; freeze: number; mass: number };
+  /** plugin 0.18.14+: by country (ISO code) — players of the day, those with a timeout, the timeouts; most players first */
+  countries: { code: string; players: number; timeoutPlayers: number; timeouts: number }[];
+  /** players whose country is not known */
+  noCountry: number;
 }
 
 export type LeaveSort = 'quit' | 'timeout' | 'steam' | 'removed' | 'other';
@@ -51,7 +56,7 @@ export function leaveSort(r: Pick<ConnRow, 'reason' | 'removed_by'>): LeaveSort 
 
 /** the numbers of one day of one server; pure, so it can be tested */
 export function summarize(rows: ConnRow[], notes: NoteRow[], zone: string): DayStats {
-  const s: DayStats = { joins: 0, players: 0, leaves: 0, quit: 0, timeouts: 0, timeoutPlayers: 0, steam: 0, removed: 0, other: 0, bursts: [], hours: Array(24).fill(0), repeat: [], notes: { net: 0, stood: 0, freeze: 0, mass: 0 } };
+  const s: DayStats = { joins: 0, players: 0, leaves: 0, quit: 0, timeouts: 0, timeoutPlayers: 0, steam: 0, removed: 0, other: 0, bursts: [], hours: Array(24).fill(0), repeat: [], notes: { net: 0, stood: 0, freeze: 0, mass: 0 }, countries: [], noCountry: 0 };
   const players = new Set<string>();
   const perPlayer = new Map<string, { nick: string; n: number }>();
   const timeouts: number[] = [];
@@ -72,6 +77,24 @@ export function summarize(rows: ConnRow[], notes: NoteRow[], zone: string): DayS
     } else s[sort]++;
   }
   s.players = players.size;
+  // the country of each player of the day (the last one known), and who of them had a timeout
+  const countryOf = new Map<string, string>();
+  for (const r of rows) {
+    const key = r.platform_id || r.nick;
+    if (!key) continue;
+    if (r.country) countryOf.set(key, r.country);
+    else if (!countryOf.has(key)) countryOf.set(key, '');
+  }
+  const byCountry = new Map<string, { code: string; players: number; timeoutPlayers: number; timeouts: number }>();
+  for (const [key, code] of countryOf) {
+    if (!code) { s.noCountry++; continue; }
+    const c = byCountry.get(code) ?? { code, players: 0, timeoutPlayers: 0, timeouts: 0 };
+    c.players++;
+    const t = perPlayer.get(key);
+    if (t) { c.timeoutPlayers++; c.timeouts += t.n; }
+    byCountry.set(code, c);
+  }
+  s.countries = [...byCountry.values()].sort((a, b) => b.players - a.players || a.code.localeCompare(b.code));
   s.timeoutPlayers = perPlayer.size;
   s.repeat = [...perPlayer.values()].filter((p) => p.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5);
   timeouts.sort((a, b) => a - b);
@@ -126,10 +149,41 @@ function trend(today: number, avg: number): string {
   return '➖ как обычно';
 }
 
+/** «🌍 Откуда: 🇷🇺 52 · 🇺🇦 9 · 🇰🇿 6 · ещё 3 стран (5) · ❔ 4»; '' while no country is known (an older plugin) */
+export function whereFrom(s: DayStats): string {
+  if (s.countries.length === 0) return '';
+  const top = s.countries.slice(0, 5).map((c) => `${flagOf(c.code)} ${c.players}`);
+  const rest = s.countries.slice(5);
+  if (rest.length) top.push(`ещё ${rest.length} ${plural(rest.length, 'страна', 'страны', 'стран')} (${rest.reduce((n, c) => n + c.players, 0)})`);
+  if (s.noCountry) top.push(`❔ ${s.noCountry}`);
+  return `🌍 **Откуда:** ${top.join(' · ')}`;
+}
+
+/**
+ * «🌐 Таймауты по странам: 🇷🇺 7 (5 из 52 игроков) · 🇰🇿 4 (3 из 6)», and a hint when the players of one country lost the connection
+ * far more often than the others (the route from there, not the server).
+ */
+export function timeoutsByCountry(s: DayStats): string[] {
+  const hit = s.countries.filter((c) => c.timeouts > 0).sort((a, b) => b.timeouts - a.timeouts).slice(0, 5);
+  if (hit.length === 0) return [];
+  const out = [`🌐 **Таймауты по странам:** ${hit.map((c, i) => `${flagOf(c.code)} ${c.timeouts} (${c.timeoutPlayers} из ${c.players}${i === 0 ? ` ${plural(c.players, 'игрока', 'игроков', 'игроков')}` : ''})`).join(' · ')}`];
+  const known = s.countries.reduce((n, c) => n + c.players, 0);
+  const knownHit = s.countries.reduce((n, c) => n + c.timeoutPlayers, 0);
+  const worst = hit.filter((c) => c.timeoutPlayers >= 3 && c.players < known).sort((a, b) => b.timeoutPlayers / b.players - a.timeoutPlayers / a.players)[0];
+  if (worst) {
+    const share = worst.timeoutPlayers / worst.players;
+    const others = (knownHit - worst.timeoutPlayers) / Math.max(1, known - worst.players);
+    if (share >= 2 * others && share >= 0.2) out.push(`↳ у игроков из ${flagOf(worst.code)} обрывы заметно чаще остальных — похоже на маршрут оттуда до сервера, а не на сам сервер`);
+  }
+  return out;
+}
+
 /** the text of the summary of one server; `week` = the timeouts and departures of the seven days before (for the comparison) */
 export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }): string {
   const lines: string[] = [];
   lines.push(`👥 Заходов **${s.joins}** · игроков **${s.players}** · выходов **${s.leaves}**`);
+  const from = whereFrom(s);
+  if (from) lines.push(from);
 
   lines.push('', '🚪 **Как выходили**');
   lines.push(`✅ обычный выход — **${s.quit}**`);
@@ -144,6 +198,7 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
       ? `💥 **Обрывы сразу у нескольких игроков: ${s.bursts.length}** (${s.bursts.map((n) => `${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`).join(', ')}) — похоже на сеть или паузу самого сервера`
       : '🟢 Обрывов сразу у нескольких игроков не было — таймауты одиночные');
     if (s.repeat.length) lines.push(`🔁 **Чаще других:** ${s.repeat.map((p) => `${p.nick} ×${p.n}`).join(', ')}`);
+    lines.push(...timeoutsByCountry(s));
   }
 
   if (week.days > 0) {
@@ -164,7 +219,7 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
 }
 
 function rowsOf(serverId: number, from: number, to: number): ConnRow[] {
-  return db.prepare('SELECT ts, kind, platform_id, nick, reason, removed_by FROM game_connections WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to) as ConnRow[];
+  return db.prepare('SELECT ts, kind, platform_id, nick, reason, removed_by, country FROM game_connections WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to) as ConnRow[];
 }
 function notesOf(serverId: number, from: number, to: number): NoteRow[] {
   try {

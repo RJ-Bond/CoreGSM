@@ -18,6 +18,11 @@ const reasonText = (r: string): string => {
   const key = REASONS.find((x) => r.startsWith(x));
   return key ? t(`gn.cn.r.${key}` as 'gn.cn.r.LeftGame') : r || '—';
 };
+/** the flag of a country code («RU» → 🇷🇺) and its name in the language of the page, for the journal */
+const flagOf = (code?: string): string => (code && /^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '');
+const countryName = (code: string): string => {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) ?? code; } catch { return code; }
+};
 const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fullTime = (ts: number) => `${new Date(ts).toLocaleString([], { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${soon(ts)}`;
 const dayTitle = (day: string): string => {
@@ -129,6 +134,9 @@ function ConnectionRow({ r, compact, many, repeat }: { r: Row; compact: boolean;
       <span className={`${pill.cls} shrink-0`}>{pill.text}</span>
       <div className="min-w-0 flex-1 basis-56 text-sm">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          {flagOf(r.leave?.country || r.join?.country) && (
+            <span className="shrink-0" role="img" title={countryName((r.leave?.country || r.join?.country)!)} aria-label={countryName((r.leave?.country || r.join?.country)!)}>{flagOf(r.leave?.country || r.join?.country)}</span>
+          )}
           <button type="button" className="font-bold underline decoration-dotted underline-offset-2 hover:text-link" title={t('gn.pf.open')} onClick={() => { if (r.nick) openProfile(r.nick); }}>{r.nick || '—'}</button>
           <span className="font-semibold tabular-nums text-mute">{span}{mins != null ? ` · ${t('gn.cn.min', { n: mins })}` : ''}</span>
           {many && r.serverName && <span className="min-w-0 truncate text-xs font-semibold text-mute">{r.serverName}</span>}

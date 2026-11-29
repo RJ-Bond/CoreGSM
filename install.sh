@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="93b1db5c860e"
+COREGSM_BUILD="a96f8e406481"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.84"
+COREGSM_VERSION="1.2.85"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -25561,6 +25561,7 @@ import { plainLine } from './gameNewsJoinLeave.js';
 import { commandState, queueCommand } from './gameNewsModLog.js';
 import { writeScoped } from './gameNewsScope.js';
 import { serverLabel } from './gameNewsVars.js';
+import { lookupCountries, playerCountry } from './gameNewsPlayerGeo.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS game_connections (
@@ -25579,6 +25580,8 @@ CREATE INDEX IF NOT EXISTS idx_game_connections_nick ON game_connections(nick CO
 `);
 // plugin 0.18.10+: the ping of the player before he left («обычно 48 мс, за 10 с до выхода 51 → 870 мс»)
 addColumn(db, 'game_connections', 'ping', "TEXT NOT NULL DEFAULT ''");
+// plugin 0.18.14+: the country of the player (ISO code), from the address he connected from; the address itself is not kept
+addColumn(db, 'game_connections', 'country', "TEXT NOT NULL DEFAULT ''");
 
 const KEEP_MS = 30 * 86_400_000;
 /** this many timeouts on one server within the window make an alert */
@@ -25588,7 +25591,7 @@ const TIMEOUT_WINDOW_MS = 60_000;
 const ALERT_PAUSE_MS = 10 * 60_000;
 const lastAlert = new Map<string, number>();
 
-export interface ConnectionEvent { kind: 'join' | 'leave'; id: string; name: string; reason: string; by: string; minutes: number; at: number; ping?: string }
+export interface ConnectionEvent { kind: 'join' | 'leave'; id: string; name: string; reason: string; by: string; minutes: number; at: number; ping?: string; ip?: string }
 
 export function alertOnce(key: string, now: number, send: () => void): boolean {
   if (now - (lastAlert.get(key) ?? 0) < ALERT_PAUSE_MS) return false;
@@ -25599,14 +25602,15 @@ export function alertOnce(key: string, now: number, send: () => void): boolean {
 
 /** keeps the events of a server; true when they made a «many timeouts» alert */
 export function saveConnections(serverId: number, events: ConnectionEvent[], now = Date.now()): boolean {
-  const insert = db.prepare('INSERT INTO game_connections (server_id, ts, kind, platform_id, nick, reason, removed_by, minutes, ping) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const insert = db.prepare('INSERT INTO game_connections (server_id, ts, kind, platform_id, nick, reason, removed_by, minutes, ping, country) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   db.transaction(() => {
     for (const e of events) {
       // the time of the plugin, unless it is far off (a wrong clock on the game server)
       const ts = Math.abs(e.at - now) < 3_600_000 ? e.at : now;
-      insert.run(serverId, ts, e.kind, e.id.slice(0, 25), plainLine(e.name).slice(0, 100), plainLine(e.reason).slice(0, 100), plainLine(e.by).slice(0, 200), Math.round(e.minutes), plainLine(e.ping ?? '').slice(0, 200));
+      insert.run(serverId, ts, e.kind, e.id.slice(0, 25), plainLine(e.name).slice(0, 100), plainLine(e.reason).slice(0, 100), plainLine(e.by).slice(0, 200), Math.round(e.minutes), plainLine(e.ping ?? '').slice(0, 200), playerCountry(e.id.slice(0, 25), now));
     }
   })();
+  lookupCountries(events.filter((e) => e.ip).map((e) => ({ id: e.id.slice(0, 25), ip: e.ip ?? '' })), now);
   db.prepare('DELETE FROM game_connections WHERE ts < ?').run(now - KEEP_MS);
 
   if (!events.some((e) => e.kind === 'leave' && /^timeout/i.test(e.reason))) return false;
@@ -25663,7 +25667,7 @@ export function registerGameNewsConnections({ app, admin }: { app: Express; admi
       events: z.array(z.object({
         kind: z.enum(['join', 'leave']), id: z.string().max(25), name: cut(100), reason: cut(100).default(''),
         by: cut(300).default(''), minutes: z.number().int().min(-1).max(100_000).default(-1), at: z.number().int().positive(),
-        ping: cut(200).default(''),
+        ping: cut(200).default(''), ip: z.string().max(45).default(''),
       })).max(100),
     }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: 'bad' });
@@ -25683,9 +25687,9 @@ export function registerGameNewsConnections({ app, admin }: { app: Express; admi
     if (Number.isInteger(server) && server > 0) { where.push('server_id = ?'); args.push(server); }
     if (Number.isFinite(since) && since > 0) { where.push('ts >= ?'); args.push(Math.floor(since)); }
     const rows = db.prepare(`SELECT * FROM game_connections ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ts DESC, id DESC LIMIT ?`).all(...args, limit) as {
-      id: number; server_id: number; ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string; minutes: number; ping: string;
+      id: number; server_id: number; ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string; minutes: number; ping: string; country: string;
     }[];
-    res.json({ items: rows.map((r) => ({ id: r.id, serverId: r.server_id, serverName: serverLabel(r.server_id), ts: r.ts, kind: r.kind, platformId: r.platform_id, nick: r.nick, reason: r.reason, removedBy: r.removed_by, minutes: r.minutes, ping: r.ping ?? '' })) });
+    res.json({ items: rows.map((r) => ({ id: r.id, serverId: r.server_id, serverName: serverLabel(r.server_id), ts: r.ts, kind: r.kind, platformId: r.platform_id, nick: r.nick, reason: r.reason, removedBy: r.removed_by, minutes: r.minutes, ping: r.ping ?? '', country: r.country ?? '' })) });
   });
 
   // «Обновить плагин»: the plugin downloads the newest release; it takes effect at the next restart of the server
@@ -25728,6 +25732,7 @@ import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
 import { serverLabel } from './gameNewsVars.js';
+import { flagOf } from './gameNewsPlayerGeo.js';
 
 const DAY = 86_400_000;
 /** timeouts this close to each other are one outage (several players at once) */
@@ -25742,7 +25747,7 @@ export const dailyHour = (): number => {
 };
 const tz = () => getSetting('timezone') || process.env.TZ || 'Europe/Moscow';
 
-export interface ConnRow { ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string }
+export interface ConnRow { ts: number; kind: string; platform_id: string; nick: string; reason: string; removed_by: string; country?: string }
 export interface NoteRow { kind: string; text: string }
 
 export interface DayStats {
@@ -25755,6 +25760,10 @@ export interface DayStats {
   /** players with two or more timeouts, most first */
   repeat: { nick: string; n: number }[];
   notes: { net: number; stood: number; freeze: number; mass: number };
+  /** plugin 0.18.14+: by country (ISO code) — players of the day, those with a timeout, the timeouts; most players first */
+  countries: { code: string; players: number; timeoutPlayers: number; timeouts: number }[];
+  /** players whose country is not known */
+  noCountry: number;
 }
 
 export type LeaveSort = 'quit' | 'timeout' | 'steam' | 'removed' | 'other';
@@ -25768,7 +25777,7 @@ export function leaveSort(r: Pick<ConnRow, 'reason' | 'removed_by'>): LeaveSort 
 
 /** the numbers of one day of one server; pure, so it can be tested */
 export function summarize(rows: ConnRow[], notes: NoteRow[], zone: string): DayStats {
-  const s: DayStats = { joins: 0, players: 0, leaves: 0, quit: 0, timeouts: 0, timeoutPlayers: 0, steam: 0, removed: 0, other: 0, bursts: [], hours: Array(24).fill(0), repeat: [], notes: { net: 0, stood: 0, freeze: 0, mass: 0 } };
+  const s: DayStats = { joins: 0, players: 0, leaves: 0, quit: 0, timeouts: 0, timeoutPlayers: 0, steam: 0, removed: 0, other: 0, bursts: [], hours: Array(24).fill(0), repeat: [], notes: { net: 0, stood: 0, freeze: 0, mass: 0 }, countries: [], noCountry: 0 };
   const players = new Set<string>();
   const perPlayer = new Map<string, { nick: string; n: number }>();
   const timeouts: number[] = [];
@@ -25789,6 +25798,24 @@ export function summarize(rows: ConnRow[], notes: NoteRow[], zone: string): DayS
     } else s[sort]++;
   }
   s.players = players.size;
+  // the country of each player of the day (the last one known), and who of them had a timeout
+  const countryOf = new Map<string, string>();
+  for (const r of rows) {
+    const key = r.platform_id || r.nick;
+    if (!key) continue;
+    if (r.country) countryOf.set(key, r.country);
+    else if (!countryOf.has(key)) countryOf.set(key, '');
+  }
+  const byCountry = new Map<string, { code: string; players: number; timeoutPlayers: number; timeouts: number }>();
+  for (const [key, code] of countryOf) {
+    if (!code) { s.noCountry++; continue; }
+    const c = byCountry.get(code) ?? { code, players: 0, timeoutPlayers: 0, timeouts: 0 };
+    c.players++;
+    const t = perPlayer.get(key);
+    if (t) { c.timeoutPlayers++; c.timeouts += t.n; }
+    byCountry.set(code, c);
+  }
+  s.countries = [...byCountry.values()].sort((a, b) => b.players - a.players || a.code.localeCompare(b.code));
   s.timeoutPlayers = perPlayer.size;
   s.repeat = [...perPlayer.values()].filter((p) => p.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5);
   timeouts.sort((a, b) => a - b);
@@ -25843,10 +25870,41 @@ function trend(today: number, avg: number): string {
   return '➖ как обычно';
 }
 
+/** «🌍 Откуда: 🇷🇺 52 · 🇺🇦 9 · 🇰🇿 6 · ещё 3 стран (5) · ❔ 4»; '' while no country is known (an older plugin) */
+export function whereFrom(s: DayStats): string {
+  if (s.countries.length === 0) return '';
+  const top = s.countries.slice(0, 5).map((c) => `${flagOf(c.code)} ${c.players}`);
+  const rest = s.countries.slice(5);
+  if (rest.length) top.push(`ещё ${rest.length} ${plural(rest.length, 'страна', 'страны', 'стран')} (${rest.reduce((n, c) => n + c.players, 0)})`);
+  if (s.noCountry) top.push(`❔ ${s.noCountry}`);
+  return `🌍 **Откуда:** ${top.join(' · ')}`;
+}
+
+/**
+ * «🌐 Таймауты по странам: 🇷🇺 7 (5 из 52 игроков) · 🇰🇿 4 (3 из 6)», and a hint when the players of one country lost the connection
+ * far more often than the others (the route from there, not the server).
+ */
+export function timeoutsByCountry(s: DayStats): string[] {
+  const hit = s.countries.filter((c) => c.timeouts > 0).sort((a, b) => b.timeouts - a.timeouts).slice(0, 5);
+  if (hit.length === 0) return [];
+  const out = [`🌐 **Таймауты по странам:** ${hit.map((c, i) => `${flagOf(c.code)} ${c.timeouts} (${c.timeoutPlayers} из ${c.players}${i === 0 ? ` ${plural(c.players, 'игрока', 'игроков', 'игроков')}` : ''})`).join(' · ')}`];
+  const known = s.countries.reduce((n, c) => n + c.players, 0);
+  const knownHit = s.countries.reduce((n, c) => n + c.timeoutPlayers, 0);
+  const worst = hit.filter((c) => c.timeoutPlayers >= 3 && c.players < known).sort((a, b) => b.timeoutPlayers / b.players - a.timeoutPlayers / a.players)[0];
+  if (worst) {
+    const share = worst.timeoutPlayers / worst.players;
+    const others = (knownHit - worst.timeoutPlayers) / Math.max(1, known - worst.players);
+    if (share >= 2 * others && share >= 0.2) out.push(`↳ у игроков из ${flagOf(worst.code)} обрывы заметно чаще остальных — похоже на маршрут оттуда до сервера, а не на сам сервер`);
+  }
+  return out;
+}
+
 /** the text of the summary of one server; `week` = the timeouts and departures of the seven days before (for the comparison) */
 export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }): string {
   const lines: string[] = [];
   lines.push(`👥 Заходов **${s.joins}** · игроков **${s.players}** · выходов **${s.leaves}**`);
+  const from = whereFrom(s);
+  if (from) lines.push(from);
 
   lines.push('', '🚪 **Как выходили**');
   lines.push(`✅ обычный выход — **${s.quit}**`);
@@ -25861,6 +25919,7 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
       ? `💥 **Обрывы сразу у нескольких игроков: ${s.bursts.length}** (${s.bursts.map((n) => `${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`).join(', ')}) — похоже на сеть или паузу самого сервера`
       : '🟢 Обрывов сразу у нескольких игроков не было — таймауты одиночные');
     if (s.repeat.length) lines.push(`🔁 **Чаще других:** ${s.repeat.map((p) => `${p.nick} ×${p.n}`).join(', ')}`);
+    lines.push(...timeoutsByCountry(s));
   }
 
   if (week.days > 0) {
@@ -25881,7 +25940,7 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
 }
 
 function rowsOf(serverId: number, from: number, to: number): ConnRow[] {
-  return db.prepare('SELECT ts, kind, platform_id, nick, reason, removed_by FROM game_connections WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to) as ConnRow[];
+  return db.prepare('SELECT ts, kind, platform_id, nick, reason, removed_by, country FROM game_connections WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to) as ConnRow[];
 }
 function notesOf(serverId: number, from: number, to: number): NoteRow[] {
   try {
@@ -27201,6 +27260,94 @@ export const PALETTE = {
 } as const;
 
 export type Palette = Record<keyof typeof PALETTE, string>;
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-backend/src/gamenews"
+  cat > "$APP_DIR/core-backend/src/gamenews/gameNewsPlayerGeo.ts" << '__COREGSM_EOF__'
+/**
+ * The country of a player (plugin 0.18.14+): the plugin sends the address he connected from with his join or departure, the panel asks
+ * a free GeoIP service (the same as for the country of a game server) and keeps only the country code, by player, for 30 days. The
+ * address itself is not stored. The journal and the daily summary show the flag.
+ */
+import net from 'node:net';
+import { db } from '../db.js';
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS player_geo (
+  platform_id TEXT PRIMARY KEY,
+  country TEXT NOT NULL DEFAULT '',
+  checked_at INTEGER NOT NULL
+);
+`);
+
+const KEEP_MS = 30 * 86_400_000;
+/** a known country is asked again after this (the player may have moved, or used a VPN that day) */
+const REFRESH_MS = 7 * 86_400_000;
+
+/** a public IPv4/IPv6 address (private, loopback, link-local, carrier NAT: false) */
+export function publicIp(ip: string): boolean {
+  if (!net.isIP(ip)) return false;
+  return !/^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|22[4-9]\.|2[3-5]\d\.)/.test(ip)
+    && ip !== '::1' && !/^f[cd]/i.test(ip) && !/^fe80/i.test(ip);
+}
+
+/** the country code kept for a player ("RU"), or '' */
+export function playerCountry(platformId: string, now = Date.now()): string {
+  if (!platformId) return '';
+  const r = db.prepare('SELECT country, checked_at FROM player_geo WHERE platform_id = ?').get(platformId) as { country: string; checked_at: number } | undefined;
+  return r && now - r.checked_at < KEEP_MS ? r.country : '';
+}
+
+/** "🇷🇺" for "RU" */
+export function flagOf(code: string): string {
+  return /^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '';
+}
+
+export function saveCountry(platformId: string, country: string, now = Date.now()): void {
+  db.prepare('INSERT INTO player_geo (platform_id, country, checked_at) VALUES (?, ?, ?) ON CONFLICT(platform_id) DO UPDATE SET country = excluded.country, checked_at = excluded.checked_at').run(platformId, country, now);
+  // the lines of the last two days that were written before the country was known get it
+  if (country) db.prepare("UPDATE game_connections SET country = ? WHERE platform_id = ? AND country = '' AND ts >= ?").run(country, platformId, now - 2 * 86_400_000);
+  db.prepare('DELETE FROM player_geo WHERE checked_at < ?').run(now - KEEP_MS);
+}
+
+const inflight = new Set<string>();
+const queue: { id: string; ip: string }[] = [];
+let running = false;
+
+/** asks the country of these players when it is not known or old; the address is used for the question only */
+export function lookupCountries(players: { id: string; ip: string }[], now = Date.now()): void {
+  if (process.env.NODE_ENV === 'test') return;
+  for (const p of players) {
+    if (!p.id || !publicIp(p.ip) || inflight.has(p.id)) continue;
+    const r = db.prepare('SELECT checked_at FROM player_geo WHERE platform_id = ?').get(p.id) as { checked_at: number } | undefined;
+    if (r && now - r.checked_at < REFRESH_MS) continue;
+    inflight.add(p.id);
+    queue.push(p);
+  }
+  if (queue.length > 200) for (const x of queue.splice(0, queue.length - 200)) inflight.delete(x.id);
+  void run();
+}
+
+// one question at a time: a join of many players must not flood the service
+async function run(): Promise<void> {
+  if (running) return;
+  running = true;
+  try {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      try {
+        const r = await fetch(`https://ipwho.is/${encodeURIComponent(p.ip)}?fields=success,country_code`, { signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'CoreGSM' } });
+        const j = (await r.json()) as { success?: boolean; country_code?: string };
+        if (j.success && j.country_code && /^[A-Z]{2}$/i.test(j.country_code)) saveCountry(p.id, j.country_code.toUpperCase());
+      } catch {
+        /* no route to the service: asked again at the next join */
+      } finally {
+        inflight.delete(p.id);
+      }
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+  } finally {
+    running = false;
+  }
+}
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-backend/src/gamenews"
   cat > "$APP_DIR/core-backend/src/gamenews/gameNewsPluginAlerts.ts" << '__COREGSM_EOF__'
@@ -167526,6 +167673,11 @@ const reasonText = (r: string): string => {
   const key = REASONS.find((x) => r.startsWith(x));
   return key ? t(`gn.cn.r.${key}` as 'gn.cn.r.LeftGame') : r || '—';
 };
+/** the flag of a country code («RU» → 🇷🇺) and its name in the language of the page, for the journal */
+const flagOf = (code?: string): string => (code && /^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '');
+const countryName = (code: string): string => {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) ?? code; } catch { return code; }
+};
 const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fullTime = (ts: number) => `${new Date(ts).toLocaleString([], { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${soon(ts)}`;
 const dayTitle = (day: string): string => {
@@ -167637,6 +167789,9 @@ function ConnectionRow({ r, compact, many, repeat }: { r: Row; compact: boolean;
       <span className={`${pill.cls} shrink-0`}>{pill.text}</span>
       <div className="min-w-0 flex-1 basis-56 text-sm">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          {flagOf(r.leave?.country || r.join?.country) && (
+            <span className="shrink-0" role="img" title={countryName((r.leave?.country || r.join?.country)!)} aria-label={countryName((r.leave?.country || r.join?.country)!)}>{flagOf(r.leave?.country || r.join?.country)}</span>
+          )}
           <button type="button" className="font-bold underline decoration-dotted underline-offset-2 hover:text-link" title={t('gn.pf.open')} onClick={() => { if (r.nick) openProfile(r.nick); }}>{r.nick || '—'}</button>
           <span className="font-semibold tabular-nums text-mute">{span}{mins != null ? ` · ${t('gn.cn.min', { n: mins })}` : ''}</span>
           {many && r.serverName && <span className="min-w-0 truncate text-xs font-semibold text-mute">{r.serverName}</span>}
@@ -176367,7 +176522,7 @@ __COREGSM_EOF__
   cat > "$APP_DIR/core-frontend/src/pages/connectionsLogic.ts" << '__COREGSM_EOF__'
 /** The journal of joins and departures: pairs «came → left» into one line, filters, day groups, players who keep reconnecting. */
 
-export interface ConnectionItem { id: number; serverId?: number; serverName: string; ts: number; kind: 'join' | 'leave'; platformId: string; nick: string; reason: string; removedBy: string; minutes: number; /** plugin 0.18.10+: the ping before the departure */ ping?: string }
+export interface ConnectionItem { id: number; serverId?: number; serverName: string; ts: number; kind: 'join' | 'leave'; platformId: string; nick: string; reason: string; removedBy: string; minutes: number; /** plugin 0.18.10+: the ping before the departure */ ping?: string; /** plugin 0.18.14+: the country of the player (ISO code) */ country?: string }
 
 /** one line of the journal: a finished visit (join + leave), a visit that goes on (join only) or a departure whose arrival is not known */
 export interface Row {

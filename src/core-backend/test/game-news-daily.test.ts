@@ -61,6 +61,26 @@ describe('the numbers of a day', () => {
   });
 });
 
+describe('the countries of the players', () => {
+  it('where they came from, the timeouts by country and a hint when one country loses the connection far more often', () => {
+    const rows = [];
+    const cc = (i: number) => (i < 20 ? 'RU' : i < 26 ? 'KZ' : '');
+    for (let i = 0; i < 28; i++) rows.push({ ...row(DAY0 + i * 1000, 'join', String(i), `p${i}`), country: cc(i) });
+    for (const i of [20, 21, 22, 0]) rows.push({ ...row(DAY0 + 5 * H + i * 60_000, 'leave', String(i), `p${i}`, 'Timeout x'), country: cc(i) });
+    const s = D.summarize(rows, [], ZONE);
+    assert.deepEqual(s.countries.map((c) => [c.code, c.players, c.timeoutPlayers, c.timeouts]), [['RU', 20, 1, 1], ['KZ', 6, 3, 3]]);
+    assert.equal(s.noCountry, 2);
+    const text = D.dailyText(s, { timeouts: 0, leaves: 0, days: 0 });
+    assert.match(text, /🌍 \*\*Откуда:\*\* 🇷🇺 20 · 🇰🇿 6 · ❔ 2/);
+    assert.match(text, /Таймауты по странам:\*\* 🇰🇿 3 \(3 из 6 игроков\) · 🇷🇺 1 \(1 из 20\)/);
+    assert.match(text, /у игроков из 🇰🇿 обрывы заметно чаще/);
+  });
+  it('nothing about countries while none is known (an older plugin)', () => {
+    const s = D.summarize([row(DAY0, 'join', '1', 'a'), row(DAY0 + H, 'leave', '1', 'a', 'Timeout x')], [], ZONE);
+    assert.doesNotMatch(D.dailyText(s, { timeouts: 0, leaves: 0, days: 0 }), /Откуда|по странам/);
+  });
+});
+
 describe('once a day', () => {
   it('after the hour, the day before, once; nothing without the service channel', () => {
     const ins = db.prepare('INSERT INTO game_connections (server_id, ts, kind, platform_id, nick, reason, removed_by, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');

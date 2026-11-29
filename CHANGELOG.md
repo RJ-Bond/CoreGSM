@@ -16,6 +16,9 @@ interface language; the GitHub release text is built from the section of the ver
 
 ## Не выпущено | Unreleased
 
+### ✨ Новое | New
+- 🌍 Страна игрока (плагин 0.18.14+): плагин передаёт адрес, с которого зашёл игрок, панель определяет по нему страну и хранит только её код (сам адрес не сохраняется) [migration]; в журнале входов и выходов рядом с ником стоит флаг, в ежедневной сводке появились строки «🌍 Откуда» и «🌐 Таймауты по странам» с подсказкой, если у игроков одной страны обрывы заметно чаще остальных | The country of a player (plugin 0.18.14+): the plugin sends the address the player connected from, the panel finds the country by it and keeps only its code (the address itself is not stored) [migration]; the journal of joins and departures shows a flag next to the nickname, the daily summary gets the lines «🌍 Where from» and «🌐 Timeouts by country», with a hint when the players of one country lose the connection far more often than the others
+
 ## 1.2.80 · 26.11.2026
 
 ### 🐛 Исправлено | Fixed
