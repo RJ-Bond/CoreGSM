@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="9da93e6bf8ca"
+COREGSM_BUILD="d38a13818d59"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.91"
+COREGSM_VERSION="1.2.92"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -130766,6 +130766,18 @@ export default function NotFound({ kind = 'page' }: { kind?: 'page' | 'server' }
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components"
+  cat > "$APP_DIR/core-frontend/src/components/NoteText.tsx" << '__COREGSM_EOF__'
+/** a line of «Что нового»: `code` between backticks (commands, files, settings) is shown as code, not with the backticks */
+export default function NoteText({ text }: { text: string }) {
+  const parts = text.split(/`([^`\n]+)`/);
+  return (
+    <>
+      {parts.map((p, i) => (i % 2 ? <code key={i} className="rounded bg-soft px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">{p}</code> : p))}
+    </>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components"
   cat > "$APP_DIR/core-frontend/src/components/NotificationBell.tsx" << '__COREGSM_EOF__'
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
@@ -133776,6 +133788,7 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components"
   cat > "$APP_DIR/core-frontend/src/components/WhatsNew.tsx" << '__COREGSM_EOF__'
 import { useEffect, useRef, useState } from 'react';
+import NoteText from './NoteText';
 import { api, type UpdateInfo, type UpdateNotes, type UpdateNotesRelease } from '../api';
 import { useAuth } from '../auth';
 import { useDialogFocus } from '../confirm';
@@ -133869,7 +133882,7 @@ function Steps({ rels, onClose }: { rels: UpdateNotesRelease[]; onClose: () => v
               <ul className="space-y-1.5">
                 {g.items.map((it, k) => (
                   <li key={k} className="text-sm font-semibold leading-snug">
-                    {cleanNote(en && it.textEn ? it.textEn : it.text)}
+                    <NoteText text={cleanNote(en && it.textEn ? it.textEn : it.text)} />
                     {it.flags.map((f) => <span key={f} className="pill pill-warn ml-2">{t(`upd.fl.${f}` as TKey)}</span>)}
                   </li>
                 ))}
@@ -179822,6 +179835,7 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages/settings"
   cat > "$APP_DIR/core-frontend/src/pages/settings/updateParts.tsx" << '__COREGSM_EOF__'
 /** Pieces of Settings → Updates: steps, warnings, release notes, the log and the options. */
+import NoteText from '../../components/NoteText';
 import { useEffect, useState, ReactNode } from 'react';
 import { api, type Changelog, type UpdateHistoryItem, type UpdateInfo, type UpdateNotes, type UpdatePreflight } from '../../api';
 import { t, useI18n, type TKey } from '../../i18n';
@@ -179956,7 +179970,7 @@ export function NotesCard({ notes, log, logError, current, installedAt }: {
                   <ul className="mt-1 list-disc space-y-1 pl-5 font-semibold">
                     {g.items.map((it, i) => (
                       <li key={i}>
-                        {cleanNote(lang === 'en' && it.textEn ? it.textEn : it.text)}
+                        <NoteText text={cleanNote(lang === 'en' && it.textEn ? it.textEn : it.text)} />
                         {it.flags.map((f) => <span key={f} className={`pill ${FLAG_PILL[f]} ml-2`}>{t(`upd.fl.${f}` as TKey)}</span>)}
                       </li>
                     ))}
@@ -183025,8 +183039,10 @@ __COREGSM_EOF__
 :root[data-ember='1'] .pulse::before { content: ''; position: absolute; z-index: 2; inset: 0 32px auto 32px; height: 2px; border-radius: 0 0 3px 3px; pointer-events: none; background: linear-gradient(90deg, rgb(var(--brand-2)), rgb(255 170 80) 55%, transparent); }
 :root[data-ember='1'] .pulse { position: relative; }
 
-/* a page comes in quickly and quietly (the old entrance scaled it, this one only lifts it) */
-@keyframes emb-page { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* a page comes in quickly and quietly: only a fade. No transform on <main>: while it has one (also an entrance left paused when the
+   tab was hidden) every position: fixed inside it — the menu of the admin area, dialogs — is placed against <main>, not the window,
+   and the menu of the admin area slid over the page */
+@keyframes emb-page { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ember='1'] main.pop { animation: emb-page .18s ease-out both; }
 }
@@ -183333,6 +183349,8 @@ __COREGSM_EOF__
 @media (min-width: 1100px) {
   :root[data-ember='1']:not([data-page='admin']) .emb-topline { display: block; position: fixed; z-index: 41; top: 26px; left: calc(var(--emb-side) + 36px); font-size: var(--fs-md); font-weight: 650; color: rgb(var(--mute)); }
   :root[data-ember='1'][data-page='admin'] .emb-topline { display: block; position: fixed; z-index: 41; top: 26px; left: calc(var(--emb-rail) + var(--emb-adm) + 32px); font-size: var(--fs-md); font-weight: 650; color: rgb(var(--mute)); }
+  /* the menu of the admin area folded to icons: the date stands over the page, as the page itself (.app-wrap) */
+  :root[data-ember='1'][data-page='admin']:has(nav.adm-rail) .emb-topline { left: calc(var(--emb-rail) + 72px + 32px); }
 }
 
 /* ---------- the news: a long title wraps over more lines, two columns on a wide screen, the side column stays in sight ---------- */

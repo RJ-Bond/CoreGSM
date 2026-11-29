@@ -456,8 +456,10 @@
 :root[data-ember='1'] .pulse::before { content: ''; position: absolute; z-index: 2; inset: 0 32px auto 32px; height: 2px; border-radius: 0 0 3px 3px; pointer-events: none; background: linear-gradient(90deg, rgb(var(--brand-2)), rgb(255 170 80) 55%, transparent); }
 :root[data-ember='1'] .pulse { position: relative; }
 
-/* a page comes in quickly and quietly (the old entrance scaled it, this one only lifts it) */
-@keyframes emb-page { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* a page comes in quickly and quietly: only a fade. No transform on <main>: while it has one (also an entrance left paused when the
+   tab was hidden) every position: fixed inside it — the menu of the admin area, dialogs — is placed against <main>, not the window,
+   and the menu of the admin area slid over the page */
+@keyframes emb-page { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ember='1'] main.pop { animation: emb-page .18s ease-out both; }
 }
@@ -764,6 +766,8 @@
 @media (min-width: 1100px) {
   :root[data-ember='1']:not([data-page='admin']) .emb-topline { display: block; position: fixed; z-index: 41; top: 26px; left: calc(var(--emb-side) + 36px); font-size: var(--fs-md); font-weight: 650; color: rgb(var(--mute)); }
   :root[data-ember='1'][data-page='admin'] .emb-topline { display: block; position: fixed; z-index: 41; top: 26px; left: calc(var(--emb-rail) + var(--emb-adm) + 32px); font-size: var(--fs-md); font-weight: 650; color: rgb(var(--mute)); }
+  /* the menu of the admin area folded to icons: the date stands over the page, as the page itself (.app-wrap) */
+  :root[data-ember='1'][data-page='admin']:has(nav.adm-rail) .emb-topline { left: calc(var(--emb-rail) + 72px + 32px); }
 }
 
 /* ---------- the news: a long title wraps over more lines, two columns on a wide screen, the side column stays in sight ---------- */

@@ -1,4 +1,5 @@
 /** Pieces of Settings → Updates: steps, warnings, release notes, the log and the options. */
+import NoteText from '../../components/NoteText';
 import { useEffect, useState, ReactNode } from 'react';
 import { api, type Changelog, type UpdateHistoryItem, type UpdateInfo, type UpdateNotes, type UpdatePreflight } from '../../api';
 import { t, useI18n, type TKey } from '../../i18n';
@@ -133,7 +134,7 @@ export function NotesCard({ notes, log, logError, current, installedAt }: {
                   <ul className="mt-1 list-disc space-y-1 pl-5 font-semibold">
                     {g.items.map((it, i) => (
                       <li key={i}>
-                        {cleanNote(lang === 'en' && it.textEn ? it.textEn : it.text)}
+                        <NoteText text={cleanNote(lang === 'en' && it.textEn ? it.textEn : it.text)} />
                         {it.flags.map((f) => <span key={f} className={`pill ${FLAG_PILL[f]} ml-2`}>{t(`upd.fl.${f}` as TKey)}</span>)}
                       </li>
                     ))}

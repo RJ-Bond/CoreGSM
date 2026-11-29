@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import NoteText from './NoteText';
 import { api, type UpdateInfo, type UpdateNotes, type UpdateNotesRelease } from '../api';
 import { useAuth } from '../auth';
 import { useDialogFocus } from '../confirm';
@@ -92,7 +93,7 @@ function Steps({ rels, onClose }: { rels: UpdateNotesRelease[]; onClose: () => v
               <ul className="space-y-1.5">
                 {g.items.map((it, k) => (
                   <li key={k} className="text-sm font-semibold leading-snug">
-                    {cleanNote(en && it.textEn ? it.textEn : it.text)}
+                    <NoteText text={cleanNote(en && it.textEn ? it.textEn : it.text)} />
                     {it.flags.map((f) => <span key={f} className="pill pill-warn ml-2">{t(`upd.fl.${f}` as TKey)}</span>)}
                   </li>
                 ))}
