@@ -114,22 +114,51 @@ export const dropAlertsOn = (): boolean => getSetting('gn_alert_drops') !== '0';
  * After timeouts came: a player with 5+ timeouts in 7 days, three times an average player, is told to the service channel — once a
  * week per player and server. Returns the players told.
  */
+/**
+ * The players found are held for two minutes before the message: the plugin sends the departures in batches a few seconds apart,
+ * and the players of one evening should come as one card, not a row of cards. One player: his own card; several: one card.
+ */
+const HOLD_MS = 2 * 60_000;
+const held = new Map<number, { list: ReturnType<typeof droppers>; timer: NodeJS.Timeout }>();
+
+function holdDrops(serverId: number, list: ReturnType<typeof droppers>): void {
+  const h = held.get(serverId);
+  if (h) {
+    for (const p of list) if (!h.list.some((x) => x.platformId === p.platformId)) h.list.push(p);
+    return;
+  }
+  const timer = setTimeout(() => sendDrops(serverId), HOLD_MS);
+  timer.unref?.();
+  held.set(serverId, { list: [...list], timer });
+}
+
+/** sends what is held for a server now (the timer, or a test) */
+export function sendDrops(serverId: number, now = Date.now()): number {
+  const h = held.get(serverId);
+  if (!h) return 0;
+  clearTimeout(h.timer);
+  held.delete(serverId);
+  try {
+    enqueueAlert('update', serverLabel(serverId), h.list.length === 1 ? dropMessage(serverId, h.list[0], now) : dropsMessage(serverId, h.list, now));
+  } catch { /* an alert must not stop the journal */ }
+  return h.list.length;
+}
+
 export function checkDroppers(serverId: number, now = Date.now()): string[] {
   if (!dropAlertsOn()) return [];
   const leaves = db.prepare("SELECT ts, platform_id, nick, reason, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND ts >= ?").all(serverId, now - 7 * DAY) as
     { ts: number; platform_id: string; nick: string; reason: string; ping: string; country: string }[];
   const told: string[] = [];
   const target = systemTarget(alertSettings());
+  const fresh: ReturnType<typeof droppers> = [];
   for (const p of droppers(leaves, now - DAY)) {
     const last = db.prepare('SELECT at FROM player_drop_alerts WHERE platform_id = ? AND server_id = ?').get(p.platformId, serverId) as { at: number } | undefined;
     if (last && now - last.at < 7 * DAY) continue;
     db.prepare('INSERT INTO player_drop_alerts (platform_id, server_id, at) VALUES (?, ?, ?) ON CONFLICT(platform_id, server_id) DO UPDATE SET at = excluded.at').run(p.platformId, serverId, now);
     told.push(p.nick || p.platformId);
-    if (!target) continue;
-    try {
-      enqueueAlert('update', serverLabel(serverId), dropMessage(serverId, p, now));
-    } catch { /* an alert must not stop the journal */ }
+    fresh.push(p);
   }
+  if (target && fresh.length) holdDrops(serverId, fresh);
   db.prepare('DELETE FROM player_drop_alerts WHERE at < ?').run(now - 30 * DAY);
   return told;
 }
@@ -166,19 +195,36 @@ export function playerReport(nick: string, now = Date.now()) {
  * The message about a player who drops often: what it most likely is (the conclusion first), then the figures as fields — his drops
  * against an average player, country, ping, the hours, the causes of his drops — and a button to his card on the site.
  */
-export function dropMessage(serverId: number, p: ReturnType<typeof droppers>[number], now = Date.now()) {
-  const name = serverLabel(serverId);
-  const zone = panelTz();
-  // the verdicts of the outages of this server that took him
-  const causes = verdictCounts([]);
+type Dropped = ReturnType<typeof droppers>[number];
+
+/** the outages of the server over 7 days (once for all the players of a message) */
+function weekOutages(serverId: number, now: number) {
   try {
     const s = sourcesOf(serverId, now - 7 * DAY, now + 1);
-    for (const o of outagesOf(s.timeouts, s.notes, s.metrics, s.polls)) if (p.times.some((t) => t >= o.from && t <= o.to)) causes[o.verdict]++;
-  } catch { /* the message goes without them */ }
-  const verdict = dropConclusion(causes, p.pings);
-  const why = VERDICT_WORDS.filter(([v]) => causes[v] > 0).map(([v, w]) => `${w} ×${causes[v]}`).join('\n');
-  const ping = pingSummary(p.pings);
-  const hours = dropHours(p.times, (ts) => localParts(ts, zone).hour);
+    return outagesOf(s.timeouts, s.notes, s.metrics, s.polls);
+  } catch {
+    return [];
+  }
+}
+
+/** what is said about one player: the verdicts of the outages that took him, the conclusion, his ping and hours */
+function dropFacts(p: Dropped, outages: ReturnType<typeof outagesOf>) {
+  const causes = verdictCounts([]);
+  for (const o of outages) if (p.times.some((t) => t >= o.from && t <= o.to)) causes[o.verdict]++;
+  const zone = panelTz();
+  return {
+    causes,
+    verdict: dropConclusion(causes, p.pings),
+    why: VERDICT_WORDS.filter(([v]) => causes[v] > 0).map(([v, w]) => `${w} ×${causes[v]}`).join('\n'),
+    ping: pingSummary(p.pings),
+    hours: dropHours(p.times, (ts) => localParts(ts, zone).hour),
+    usual: usualPing(p.pings),
+  };
+}
+
+export function dropMessage(serverId: number, p: Dropped, now = Date.now()) {
+  const name = serverLabel(serverId);
+  const { verdict, why, ping, hours } = dropFacts(p, weekOutages(serverId, now));
   const fields = [
     { name: '⏱️ Обрывы за 7 дней', value: `**${p.timeouts}**${p.today ? ` · за сутки ${p.today}` : ''}`, inline: true },
     { name: '📊 У среднего игрока', value: String(p.avg).replace('.', ','), inline: true },
@@ -198,6 +244,44 @@ export function dropMessage(serverId: number, p: ReturnType<typeof droppers>[num
       fields,
       // red: many or many today; amber: a few; grey-blue: the server is to blame, not the player
       color: verdict.kind === 'server' ? 0x5865f2 : p.timeouts >= 10 || p.today >= 5 ? 0xed4245 : 0xf5b01e,
+      timestamp: new Date(now).toISOString(),
+    },
+  };
+}
+
+const VERDICT_SHORT = { server: '🖥️ сервер', unstable: '📉 нестабильный интернет', sudden: '✂️ внезапный обрыв' } as const;
+
+/**
+ * Several players who drop often, found at once: one card — a line for each (drops, country, ping, what it most likely is), a short
+ * reading of the whole, and a button to the card of each (up to five).
+ */
+export function dropsMessage(serverId: number, list: Dropped[], now = Date.now()) {
+  const name = serverLabel(serverId);
+  const outages = weekOutages(serverId, now);
+  const rows = list.slice(0, 15).map((p) => ({ p, f: dropFacts(p, outages) }));
+  const lines = rows.map(({ p, f }) => {
+    const flag = p.country ? `${countryLabel(p.country).split(' ')[0]} ` : '';
+    const ping = f.usual != null ? ` · 📶 ${f.usual} мс` : '';
+    return `${flag}**${p.nick || p.platformId}** — ⏱️ **${p.timeouts}**${p.today ? ` (за сутки ${p.today})` : ''}${ping} · ${VERDICT_SHORT[f.verdict.kind]}`;
+  });
+  if (list.length > rows.length) lines.push(`…и ещё ${list.length - rows.length}`);
+  const kinds = rows.map((r) => r.f.verdict.kind);
+  const count = (k: 'server' | 'unstable' | 'sudden') => kinds.filter((x) => x === k).length;
+  // the reading of the whole: when most of them point at the server, it is the server, whatever each one looks like
+  const whole = count('server') * 2 >= kinds.length
+    ? '🖥️ У большинства обрывы совпали с проблемами сервера или сети хостера — смотрите «Почему вылетают игроки».'
+    : count('sudden') >= count('unstable')
+      ? '✂️ У большинства связь была хорошей до самого обрыва — похоже на вылеты игры или сеть самих игроков, а не на сервер.'
+      : '📉 У большинства пинг рос перед обрывами — нестабильный интернет игроков.';
+  const base = publicBase();
+  const avg = list[0]?.avg ?? 0;
+  return {
+    content: '', mention: 'none' as const,
+    ...(base ? { actions: rows.filter((r) => r.p.nick).slice(0, 5).map((r) => ({ label: `🪪 ${r.p.nick}`.slice(0, 80), url: `${base}/player/${encodeURIComponent(r.p.nick)}` })) } : {}),
+    embed: {
+      title: `📶 Частые обрывы · ${list.length} ${list.length < 5 ? 'игрока' : 'игроков'}`,
+      description: `🖥️ Сервер **${name}**\n\n${lines.join('\n')}\n\n💡 ${whole.replace(/^\S+\s/, '')}\n📊 У среднего игрока за 7 дней ${String(avg).replace('.', ',')} обрыва`,
+      color: count('server') * 2 >= kinds.length ? 0x5865f2 : list.some((p) => p.timeouts >= 10 || p.today >= 5) ? 0xed4245 : 0xf5b01e,
       timestamp: new Date(now).toISOString(),
     },
   };
