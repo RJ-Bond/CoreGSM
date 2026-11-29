@@ -17,7 +17,29 @@ export const isMessage = (e: Entry): boolean => e.kind === 'message' || e.kind =
 
 /** what did not go well: a message that did not reach the game, a missed restart, a note of the plugin that is not a plain save */
 export const isProblem = (e: Entry): boolean =>
-  (isMessage(e) && (e.status === 'failed' || e.status === 'expired')) || (e.kind === 'restart' && e.status === 'missed') || (e.kind === 'plugin' && e.status !== 'save');
+  (isMessage(e) && (e.status === 'failed' || e.status === 'expired')) || (e.kind === 'restart' && e.status === 'missed')
+  || (e.kind === 'plugin' && e.status !== 'save' && !(e.status === 'steam' && steamBenign(e.text)));
+
+/** the answers of Steam about the session of a player that the plugin passes on, in plain words (the codes of EAuthSessionResponse) */
+const STEAM_CODES: [RegExp, SteamHint][] = [
+  [/AuthTicketCancel+ed|AuthSessionCancel+ed/i, 'cancelled'],
+  [/UserNotConnectedToSteam/i, 'noSteam'],
+  [/LoggedInElseWhere/i, 'elsewhere'],
+  [/NoLicenseOrExpired/i, 'license'],
+  [/VACBanned|PublisherIssuedBan/i, 'banned'],
+  [/VACCheckTimedOut/i, 'vacTimeout'],
+  [/AuthTicketInvalidAlreadyUsed/i, 'reused'],
+  [/AuthTicketNetworkIdentityFailure|AuthTicketInvalid|AuthenticationError/i, 'invalid'],
+];
+export type SteamHint = 'cancelled' | 'noSteam' | 'elsewhere' | 'license' | 'banned' | 'vacTimeout' | 'reused' | 'invalid';
+
+/** what a line of Steam means, or null when it is not one of the known answers */
+export function steamHint(text: string): SteamHint | null {
+  return STEAM_CODES.find(([re]) => re.test(text))?.[1] ?? null;
+}
+
+/** the session closed by the player himself (he left or his game closed): it comes with every such departure, not a problem */
+export const steamBenign = (text: string): boolean => steamHint(text) === 'cancelled';
 
 /** the key of the advice for the error of an entry (what to do about it), or null */
 export function adviceKey(e: Entry): 'gn.jn.adv.expired' | 'gn.jn.adv.token' | 'gn.jn.adv.world' | null {

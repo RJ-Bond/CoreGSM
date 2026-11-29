@@ -5319,6 +5319,14 @@ const en: Record<keyof typeof ru, string> = {
   'gn.try.send': "Show",
   'gn.try.wait': "Waiting for the plugin…",
   'gn.try.timeout': "The plugin did not answer within a minute: the server is off or the plugin is old.",
+  'gn.jn.steam.cancelled': "ℹ️ Not an error: Steam closed the session of the player — it happens at every exit from the game or crash of the client. The server has nothing to do with it.",
+  'gn.jn.steam.noSteam': "The player lost the connection to Steam — his internet or Steam itself.",
+  'gn.jn.steam.elsewhere': "This Steam account logged in on another device — the first session was closed.",
+  'gn.jn.steam.license': "Steam did not confirm that the player owns the game (no licence or it expired).",
+  'gn.jn.steam.banned': "The account has a VAC or publisher ban — Steam keeps it off secured servers.",
+  'gn.jn.steam.vacTimeout': "Steam did not check the player in time (on the side of Steam) — usually passes by itself.",
+  'gn.jn.steam.reused': "The game reconnected with an old Steam ticket — happens after a crash; the next join usually works.",
+  'gn.jn.steam.invalid': "Steam rejected the ticket of the player: restarting Steam and the game on his side usually helps.",
 };
 
 export default en;

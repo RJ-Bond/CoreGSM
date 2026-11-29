@@ -10,7 +10,7 @@ import { t, useI18n } from '../i18n';
 import { errText, toast, usePoll } from '../ui';
 import { EmptyState, SubTabs } from './GameNewsUi';
 import { dayWord } from './connectionsLogic';
-import { FILTERS, KEEP_DAYS, PLUGIN_KINDS, adviceKey, groupDays, isMessage, isProblem, relatedOf, tookSeconds, type Entry, type Filter } from './journalLogic';
+import { FILTERS, KEEP_DAYS, PLUGIN_KINDS, adviceKey, groupDays, isMessage, isProblem, relatedOf, steamHint, tookSeconds, type Entry, type Filter } from './journalLogic';
 
 /** the colour of the round icon of an entry: red for a problem, green for what went well, grey for the rest */
 const toneOf = (e: Entry): string => (isProblem(e) ? 'bg-badbg text-bad' : (isMessage(e) && e.status === 'delivered') || (e.kind === 'restart' && e.status === 'done') ? 'bg-okbg text-ok' : 'bg-soft text-ink');
@@ -81,7 +81,17 @@ function Body({ e, open, onPlayer }: { e: Entry; open: boolean; onPlayer: (nick:
       </span>
     );
   }
-  if (e.kind === 'link' || e.kind === 'plugin' || e.kind === 'conn') return <span>{e.kind === 'conn' ? `${e.text} · ${e.status}` : e.text}</span>;
+  if (e.kind === 'plugin') {
+    // the lines of Steam carry long codes without spaces: they wrap anywhere, and a known answer gets plain words under it
+    const hint = e.status === 'steam' ? steamHint(e.text) : null;
+    return (
+      <span className="block min-w-0 wrap-anywhere">
+        <span className={open ? '' : 'line-clamp-2'}>{e.text}</span>
+        {hint && <span className="mt-0.5 block font-semibold text-mute">{t(`gn.jn.steam.${hint}` as 'gn.jn.steam.cancelled')}</span>}
+      </span>
+    );
+  }
+  if (e.kind === 'link' || e.kind === 'conn') return <span className="wrap-anywhere">{e.kind === 'conn' ? `${e.text} · ${e.status}` : e.text}</span>;
   return open ? <Styled text={e.text} /> : <span className="line-clamp-1"><Styled text={e.text} /></span>;
 }
 

@@ -26,6 +26,9 @@ interface language; the GitHub release text is built from the section of the ver
 - 🕘 Итоги недели в Discord: новые строки «Лучшее время зайти» (три самых людных часа подряд по среднему онлайну недели) и «Новичок недели» (новый игрок, который играл больше всех) | The weekly digest in Discord: new lines «The best time to join» (the three busiest hours in a row by the average online of the week) and «Newcomer of the week» (the new player who played the most)
 - 🎯 «Проверить в игре» под предпросмотром сообщения (отправка, автообъявления, приветствие): сообщение с подставленными переменными видит только игрок с указанным ником, например вы сами; панель показывает ответ плагина (нужен плагин 0.18.14+) | «Check in the game» under the preview of a message (send, auto announcements, greeting): only the player with the given nickname, yourself for example, sees the message with its variables filled in; the panel shows the answer of the plugin (plugin 0.18.14+ is needed)
 
+### 🐛 Исправлено | Fixed
+- 📱 Журнал плагина: длинные строки Steam (например, k_EAuthSessionResponseAuthTicketCanceled) больше не вылезают за экран на телефоне, а под известными ответами Steam есть пояснение простыми словами; закрытие сессии самим игроком (AuthTicketCanceled, AuthSessionCancelled) больше не подсвечивается как проблема — это обычный выход из игры | The plugin journal: long Steam lines (for example k_EAuthSessionResponseAuthTicketCanceled) no longer run off the screen on a phone, and the known answers of Steam get plain words under them; a session closed by the player himself (AuthTicketCanceled, AuthSessionCancelled) is no longer marked as a problem — it is an ordinary exit from the game
+
 ## 1.2.80 · 26.11.2026
 
 ### 🐛 Исправлено | Fixed

@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="4786db617d1c"
+COREGSM_BUILD="776bf546fa15"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.89"
+COREGSM_VERSION="1.2.90"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -156476,6 +156476,14 @@ const en: Record<keyof typeof ru, string> = {
   'gn.try.send': "Show",
   'gn.try.wait': "Waiting for the plugin…",
   'gn.try.timeout': "The plugin did not answer within a minute: the server is off or the plugin is old.",
+  'gn.jn.steam.cancelled': "ℹ️ Not an error: Steam closed the session of the player — it happens at every exit from the game or crash of the client. The server has nothing to do with it.",
+  'gn.jn.steam.noSteam': "The player lost the connection to Steam — his internet or Steam itself.",
+  'gn.jn.steam.elsewhere': "This Steam account logged in on another device — the first session was closed.",
+  'gn.jn.steam.license': "Steam did not confirm that the player owns the game (no licence or it expired).",
+  'gn.jn.steam.banned': "The account has a VAC or publisher ban — Steam keeps it off secured servers.",
+  'gn.jn.steam.vacTimeout': "Steam did not check the player in time (on the side of Steam) — usually passes by itself.",
+  'gn.jn.steam.reused': "The game reconnected with an old Steam ticket — happens after a crash; the next join usually works.",
+  'gn.jn.steam.invalid': "Steam rejected the ticket of the player: restarting Steam and the game on his side usually helps.",
 };
 
 export default en;
@@ -162138,6 +162146,14 @@ const ru = {
   'gn.try.send': "Показать",
   'gn.try.wait': "Ждём плагин…",
   'gn.try.timeout': "Плагин не ответил за минуту: сервер выключен или плагин старый.",
+  'gn.jn.steam.cancelled': "ℹ️ Не ошибка: Steam закрыл сессию игрока — так бывает при каждом выходе из игры или вылете клиента. Сервер тут ни при чём.",
+  'gn.jn.steam.noSteam': "У игрока пропала связь со Steam — проблема его интернета или Steam.",
+  'gn.jn.steam.elsewhere': "С этого аккаунта Steam зашли на другом устройстве — первая сессия закрыта.",
+  'gn.jn.steam.license': "Steam не подтвердил, что у игрока есть игра (нет лицензии или она истекла).",
+  'gn.jn.steam.banned': "У аккаунта бан VAC или издателя — Steam не пускает его на защищённые серверы.",
+  'gn.jn.steam.vacTimeout': "Steam не успел проверить игрока (сбой на стороне Steam) — обычно проходит само.",
+  'gn.jn.steam.reused': "Игра переподключилась со старым билетом Steam — бывает после вылета; следующий вход обычно проходит.",
+  'gn.jn.steam.invalid': "Steam отклонил билет игрока: перезапуск Steam и игры у игрока обычно помогает.",
 };
 
 export default ru;
@@ -169046,7 +169062,7 @@ import { t, useI18n } from '../i18n';
 import { errText, toast, usePoll } from '../ui';
 import { EmptyState, SubTabs } from './GameNewsUi';
 import { dayWord } from './connectionsLogic';
-import { FILTERS, KEEP_DAYS, PLUGIN_KINDS, adviceKey, groupDays, isMessage, isProblem, relatedOf, tookSeconds, type Entry, type Filter } from './journalLogic';
+import { FILTERS, KEEP_DAYS, PLUGIN_KINDS, adviceKey, groupDays, isMessage, isProblem, relatedOf, steamHint, tookSeconds, type Entry, type Filter } from './journalLogic';
 
 /** the colour of the round icon of an entry: red for a problem, green for what went well, grey for the rest */
 const toneOf = (e: Entry): string => (isProblem(e) ? 'bg-badbg text-bad' : (isMessage(e) && e.status === 'delivered') || (e.kind === 'restart' && e.status === 'done') ? 'bg-okbg text-ok' : 'bg-soft text-ink');
@@ -169117,7 +169133,17 @@ function Body({ e, open, onPlayer }: { e: Entry; open: boolean; onPlayer: (nick:
       </span>
     );
   }
-  if (e.kind === 'link' || e.kind === 'plugin' || e.kind === 'conn') return <span>{e.kind === 'conn' ? `${e.text} · ${e.status}` : e.text}</span>;
+  if (e.kind === 'plugin') {
+    // the lines of Steam carry long codes without spaces: they wrap anywhere, and a known answer gets plain words under it
+    const hint = e.status === 'steam' ? steamHint(e.text) : null;
+    return (
+      <span className="block min-w-0 wrap-anywhere">
+        <span className={open ? '' : 'line-clamp-2'}>{e.text}</span>
+        {hint && <span className="mt-0.5 block font-semibold text-mute">{t(`gn.jn.steam.${hint}` as 'gn.jn.steam.cancelled')}</span>}
+      </span>
+    );
+  }
+  if (e.kind === 'link' || e.kind === 'conn') return <span className="wrap-anywhere">{e.kind === 'conn' ? `${e.text} · ${e.status}` : e.text}</span>;
   return open ? <Styled text={e.text} /> : <span className="line-clamp-1"><Styled text={e.text} /></span>;
 }
 
@@ -177946,6 +177972,28 @@ export function badgeSnippets(origin: string, id: number, name: string, opts: Bu
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages"
+  cat > "$APP_DIR/core-frontend/src/pages/journalLogic.test.ts" << '__COREGSM_EOF__'
+import { describe, expect, it } from 'vitest';
+import { isProblem, steamBenign, steamHint, type Entry } from './journalLogic';
+
+const note = (text: string): Entry => ({ id: 'p1', ts: 0, kind: 'plugin', serverId: 1, serverName: 'S', text, status: 'steam', error: '', by: '' });
+
+describe('the lines of Steam in the journal', () => {
+  it('reads the answers of Steam', () => {
+    expect(steamHint('STEAM: соединение 7656… — OnValidateAuthTicketResponse for SteamID: 7656…, Response: k_EAuthSessionResponseAuthTicketCanceled')).toBe('cancelled');
+    expect(steamHint('STEAM: соединение 3323939976 — AuthSessionCancelled')).toBe('cancelled');
+    expect(steamHint('Response: k_EAuthSessionResponseUserNotConnectedToSteam')).toBe('noSteam');
+    expect(steamHint('Response: k_EAuthSessionResponseAuthTicketInvalidAlreadyUsed')).toBe('reused');
+    expect(steamHint('something else')).toBeNull();
+  });
+  it('a session closed by the player is not a problem, a rejected ticket is', () => {
+    expect(steamBenign('Response: k_EAuthSessionResponseAuthTicketCanceled')).toBe(true);
+    expect(isProblem(note('Response: k_EAuthSessionResponseAuthTicketCanceled'))).toBe(false);
+    expect(isProblem(note('Response: k_EAuthSessionResponseAuthTicketInvalid'))).toBe(true);
+  });
+});
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/pages"
   cat > "$APP_DIR/core-frontend/src/pages/journalLogic.ts" << '__COREGSM_EOF__'
 /** The journal of the game plugin: what is a problem, what advice goes with an error, what belongs together, days. */
 import { dayKey } from './connectionsLogic';
@@ -177966,7 +178014,29 @@ export const isMessage = (e: Entry): boolean => e.kind === 'message' || e.kind =
 
 /** what did not go well: a message that did not reach the game, a missed restart, a note of the plugin that is not a plain save */
 export const isProblem = (e: Entry): boolean =>
-  (isMessage(e) && (e.status === 'failed' || e.status === 'expired')) || (e.kind === 'restart' && e.status === 'missed') || (e.kind === 'plugin' && e.status !== 'save');
+  (isMessage(e) && (e.status === 'failed' || e.status === 'expired')) || (e.kind === 'restart' && e.status === 'missed')
+  || (e.kind === 'plugin' && e.status !== 'save' && !(e.status === 'steam' && steamBenign(e.text)));
+
+/** the answers of Steam about the session of a player that the plugin passes on, in plain words (the codes of EAuthSessionResponse) */
+const STEAM_CODES: [RegExp, SteamHint][] = [
+  [/AuthTicketCancel+ed|AuthSessionCancel+ed/i, 'cancelled'],
+  [/UserNotConnectedToSteam/i, 'noSteam'],
+  [/LoggedInElseWhere/i, 'elsewhere'],
+  [/NoLicenseOrExpired/i, 'license'],
+  [/VACBanned|PublisherIssuedBan/i, 'banned'],
+  [/VACCheckTimedOut/i, 'vacTimeout'],
+  [/AuthTicketInvalidAlreadyUsed/i, 'reused'],
+  [/AuthTicketNetworkIdentityFailure|AuthTicketInvalid|AuthenticationError/i, 'invalid'],
+];
+export type SteamHint = 'cancelled' | 'noSteam' | 'elsewhere' | 'license' | 'banned' | 'vacTimeout' | 'reused' | 'invalid';
+
+/** what a line of Steam means, or null when it is not one of the known answers */
+export function steamHint(text: string): SteamHint | null {
+  return STEAM_CODES.find(([re]) => re.test(text))?.[1] ?? null;
+}
+
+/** the session closed by the player himself (he left or his game closed): it comes with every such departure, not a problem */
+export const steamBenign = (text: string): boolean => steamHint(text) === 'cancelled';
 
 /** the key of the advice for the error of an entry (what to do about it), or null */
 export function adviceKey(e: Entry): 'gn.jn.adv.expired' | 'gn.jn.adv.token' | 'gn.jn.adv.world' | null {
