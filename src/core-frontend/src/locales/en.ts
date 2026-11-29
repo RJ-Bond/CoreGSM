@@ -5349,6 +5349,13 @@ const en: Record<keyof typeof ru, string> = {
   'nw.when.on': "Going on now · {span} left",
   'nw.when.onOpen': "Has started",
   'nw.when.done': "Over",
+  'nw.minShort': "min",
+  'nw.ring.left': "About {n} min left to read",
+  'nw.ring.done': "Read to the end",
+  'nw.toc.close': "Close the contents",
+  'nw.change.to': "now",
+  'nw.strip.hide': "Hide until the next pinned one",
+  'nw.emptyRubric.named': "Nothing in «{rubric}» yet",
 };
 
 export default en;

@@ -5350,6 +5350,13 @@ const ru = {
   'nw.when.on': "Идёт сейчас · осталось {span}",
   'nw.when.onOpen': "Уже началось",
   'nw.when.done': "Завершено",
+  'nw.minShort': "мин",
+  'nw.ring.left': "Осталось читать ~{n} мин",
+  'nw.ring.done': "Дочитано",
+  'nw.toc.close': "Закрыть содержание",
+  'nw.change.to': "стало",
+  'nw.strip.hide': "Скрыть до следующей закреплённой",
+  'nw.emptyRubric.named': "В рубрике «{rubric}» пока пусто",
 };
 
 export default ru;

@@ -3,7 +3,7 @@ import { api, type NewsReaction, type PublicNews, type PublicNewsFull, type Serv
 import { t } from '../../i18n';
 import { ago, fmtDateTime, toast } from '../../ui';
 import { IconShare } from '../../icons';
-import { cardOf, newsWhen, NewsCover, Row, WhenLine } from './PublicFeed';
+import { cardOf, newsWhen, NewsCover, ReadRing, Row, WhenLine } from './PublicFeed';
 import { IconCopyLink } from './NewsIcons';
 import { Comments } from './Comments';
 import { extractHeadings, readingMinutes, wasEdited } from './newsLogic';
@@ -11,8 +11,8 @@ import {
   ActionButtons, AffectedServers, AuthorLine, ChangesBlock, Countdown, GalleryGrid, GalleryViewer, NewsText, Reactions, StatusCards, WorkPlaque,
 } from './NewsParts';
 
-/** a thin bar under the top edge that fills while the article is read */
-function ReadProgress({ target }: { target: React.RefObject<HTMLElement | null> }) {
+/** how far the article is read, 0…1 */
+function useReadProgress(target: React.RefObject<HTMLElement | null>): number {
   const [p, setP] = useState(0);
   useEffect(() => {
     let raf = 0;
@@ -30,8 +30,49 @@ function ReadProgress({ target }: { target: React.RefObject<HTMLElement | null> 
     window.addEventListener('resize', on);
     return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); if (raf) window.cancelAnimationFrame(raf); };
   }, [target]);
+  return p;
+}
+
+/** a thin bar under the top edge that fills while the article is read, and a ring with the minutes still left */
+function ReadProgress({ target, minutes }: { target: React.RefObject<HTMLElement | null>; minutes: number }) {
+  const p = useReadProgress(target);
   if (p <= 0.005) return null;
-  return <div className="nw-progress" style={{ width: `${p * 100}%` }} role="progressbar" aria-label={t('nw.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)} />;
+  const left = Math.max(0, Math.ceil(minutes * (1 - p)));
+  return (
+    <>
+      <div className="nw-progress" style={{ width: `${p * 100}%` }} role="progressbar" aria-label={t('nw.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)} />
+      {minutes >= 2 && (
+        <span className={`nw-ring-float ${p >= 0.98 ? 'is-done' : ''}`}>
+          <ReadRing minutes={left} progress={p} label={p >= 0.98 ? t('nw.ring.done') : t('nw.ring.left', { n: left })} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** the heading the reader is in now: the last one above the upper part of the screen */
+function useActiveHeading(ids: string[]): string | null {
+  const [active, setActive] = useState<string | null>(null);
+  const key = ids.join(',');
+  useEffect(() => {
+    if (!key) return undefined;
+    const list = key.split(',');
+    let raf = 0;
+    const calc = () => {
+      raf = 0;
+      let cur: string | null = null;
+      for (const id of list) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top < window.innerHeight * 0.3) cur = id;
+      }
+      setActive(cur);
+    };
+    const on = () => { if (!raf) raf = window.requestAnimationFrame(calc); };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => { window.removeEventListener('scroll', on); if (raf) window.cancelAnimationFrame(raf); };
+  }, [key]);
+  return active;
 }
 
 /** «Наверх» after a long scroll */
@@ -68,6 +109,8 @@ export function NewsArticle({
   const edited = !preview && wasEdited(item.sentAt, item.editedAt);
   const root = useRef<HTMLElement>(null);
   const headings = extractHeadings(c.text);
+  const active = useActiveHeading(preview || headings.length < 3 ? [] : headings.map((h) => h.id));
+  const [tocOpen, setTocOpen] = useState(false);
   // one view per tab session
   useEffect(() => {
     if (preview) return;
@@ -89,6 +132,7 @@ export function NewsArticle({
   }, [preview, item.id]);
 
   const jump = (id: string) => {
+    setTocOpen(false);
     const el = document.getElementById(id);
     if (!el) return;
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -116,7 +160,7 @@ export function NewsArticle({
     <>
     {!preview && <a className="nw-backlink" href="/news"><span aria-hidden>←</span> {t('nw.backShort')}</a>}
     <article className="nw-article" ref={root}>
-      {!preview && <ReadProgress target={root} />}
+      {!preview && <ReadProgress target={root} minutes={minutes} />}
       <div className="nw-cover-zoomable">
         <NewsCover c={c} servers={servers} as="h1" tall withDate={false} />
         {c.image && !preview && <button type="button" className="nw-zoom" onClick={() => setCoverOpen(true)} aria-label={t('nw.zoomCover')} title={t('nw.zoomCover')}><span aria-hidden>⤢</span></button>}
@@ -136,16 +180,24 @@ export function NewsArticle({
         <WhenLine c={c} />
         <div className={headings.length >= 3 ? 'nw-split' : 'nw-plain'}>
         {headings.length >= 3 && (
-          <nav className="nw-toc" aria-label={t('nw.toc')}>
+          <nav className={`nw-toc ${tocOpen ? 'is-open' : ''}`} id={`nw-toc-${item.id}`} aria-label={t('nw.toc')}>
             <h2 className="nw-toc-h">{t('nw.toc')}</h2>
             <ol>
               {headings.map((h) => (
                 <li key={h.id} className={`nw-toc-l${h.level}`}>
-                  <button type="button" onClick={() => jump(h.id)}>{h.text}</button>
+                  <button type="button" aria-current={active === h.id ? 'location' : undefined} onClick={() => jump(h.id)}>{h.text}</button>
                 </li>
               ))}
             </ol>
           </nav>
+        )}
+        {headings.length >= 3 && !preview && (
+          <>
+            {tocOpen && <button type="button" className="nw-toc-scrim" aria-label={t('nw.toc.close')} onClick={() => setTocOpen(false)} />}
+            <button type="button" className="nw-toc-fab" aria-expanded={tocOpen} aria-controls={`nw-toc-${item.id}`} aria-label={t('nw.toc')} title={t('nw.toc')} onClick={() => setTocOpen((v) => !v)}>
+              <span aria-hidden>{tocOpen ? '✕' : '≡'}</span>
+            </button>
+          </>
         )}
         <div className="nw-split-main">
         {(c.text || c.fields.length > 0) && <NewsText className="nw-prose-lg" text={c.text} fields={c.fields} />}

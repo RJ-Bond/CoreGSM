@@ -167,13 +167,39 @@ export function ChangesBlock({ changes }: { changes: NewsChange[] | undefined })
                 {t(CHANGE_KEY[k])}
               </h3>
               <ul>
-                {g.items.map((x, i) => <li key={i}>{x}</li>)}
+                {g.items.map((x, i) => <li key={i}><ChangeLine text={x} /></li>)}
               </ul>
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/**
+ * «Лимит слотов 40 → 60» reads as «было → стало»: the old value struck through and dim, the new one bright. Only the last part
+ * before the arrow is the old value (the words before it stay plain): «Лимит слотов 40 → 60» → «Лимит слотов» «40» → «60».
+ */
+export function splitChange(text: string): { lead: string; was: string; now: string } | null {
+  const m = /^(.*?)(\S+(?:\s?%)?)\s*(?:→|->|=>|⇒)\s*(.+)$/u.exec(text.trim());
+  if (!m) return null;
+  const [, lead, was, now] = m;
+  if (!was || !now.trim()) return null;
+  // «x2 → x3», «40 → 60», «вкл → выкл»: a word or a number; a whole phrase on the left stays as it is
+  return { lead: lead.trimEnd(), was, now: now.trim() };
+}
+
+function ChangeLine({ text }: { text: string }) {
+  const p = splitChange(text);
+  if (!p) return <>{text}</>;
+  return (
+    <>
+      {p.lead && <>{p.lead} </>}
+      <span className="nw-was">{p.was}</span>
+      <span className="nw-arrow" aria-label={t('nw.change.to')}> → </span>
+      <span className="nw-now">{p.now}</span>
+    </>
   );
 }
 
@@ -195,11 +221,35 @@ export function ActionButtons({ actions }: { actions: NewsAction[] | undefined }
 
 // ---------- gallery ----------
 export function GalleryGrid({ urls, onOpen }: { urls: string[]; onOpen: (i: number) => void }) {
+  const track = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState(0);
   if (urls.length === 0) return null;
+  const onScroll = () => {
+    const el = track.current;
+    const first = el?.firstElementChild as HTMLElement | null;
+    if (!el || !first) return;
+    setAt(Math.max(0, Math.min(urls.length - 1, Math.round(el.scrollLeft / Math.max(1, first.offsetWidth + 10)))));
+  };
+  const go = (i: number) => {
+    const el = track.current;
+    const item = el?.children[i] as HTMLElement | undefined;
+    if (el && item) el.scrollTo({ left: item.offsetLeft - el.offsetLeft, behavior: 'smooth' });
+  };
+  // one picture: no carousel, no dots
+  if (urls.length === 1) {
+    return (
+      <section aria-label={t('nw.gallery')}>
+        <h2 className="nw-h2">{t('nw.gallery')}</h2>
+        <button type="button" className="nw-gal-item nw-gal-one" onClick={() => onOpen(0)} aria-label={t('nw.img.open', { n: 1 })}>
+          <img src={urls[0]} alt="" loading="lazy" decoding="async" />
+        </button>
+      </section>
+    );
+  }
   return (
-    <section aria-label={t('nw.gallery')}>
-      <h2 className="nw-h2">{t('nw.gallery')}</h2>
-      <ul className={`nw-gallery nw-gallery-${Math.min(urls.length, 6)}`}>
+    <section aria-label={t('nw.gallery')} className="nw-carousel">
+      <h2 className="nw-h2">{t('nw.gallery')} <span className="nw-gal-count">{at + 1} / {urls.length}</span></h2>
+      <ul className="nw-gal-track" ref={track} onScroll={onScroll}>
         {urls.map((u, i) => (
           <li key={u + i}>
             <button type="button" className="nw-gal-item" onClick={() => onOpen(i)} aria-label={t('nw.img.open', { n: i + 1 })}>
@@ -208,6 +258,11 @@ export function GalleryGrid({ urls, onOpen }: { urls: string[]; onOpen: (i: numb
           </li>
         ))}
       </ul>
+      <div className="nw-gal-dots" role="group" aria-label={t('nw.gallery')}>
+        {urls.map((u, i) => (
+          <button key={u + i} type="button" aria-current={i === at} aria-label={t('nw.img.open', { n: i + 1 })} onClick={() => go(i)} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -410,9 +465,10 @@ export function Reactions({
       <div className="nw-react-row" role="group" aria-label={t('nw.react.title')}>
         {list.map((r) => (
           <button key={r.emoji} type="button" className="nw-react-btn" aria-pressed={r.mine} title={canReact ? undefined : t('nw.react.login')} onClick={() => void click(r.emoji)}>
-            <span aria-hidden className="nw-react-emoji">{r.emoji}</span>
-            {r.count > 0 && <span className="tabular-nums">{r.count}</span>}
+            <span aria-hidden className={`nw-react-emoji ${pop?.e === r.emoji ? 'is-bounce' : ''}`} key={pop?.e === r.emoji ? pop.k : 0}>{r.emoji}</span>
+            {r.count > 0 && <span className={`nw-react-n tabular-nums ${pop?.e === r.emoji ? 'is-bump' : ''}`} key={pop?.e === r.emoji ? `n${pop.k}` : 'n'}>{r.count}</span>}
             {pop?.e === r.emoji && <Burst key={pop.k} count={6} radius={20} />}
+            {pop?.e === r.emoji && <span key={`p${pop.k}`} className="nw-react-plus1" aria-hidden>+1</span>}
           </button>
         ))}
         {compact && (

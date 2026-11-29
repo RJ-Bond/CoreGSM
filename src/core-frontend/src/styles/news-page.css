@@ -607,3 +607,122 @@ html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-
   .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-title { font-size: 1.25rem; }
   .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-text:not(.is-open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; max-height: none; }
 }
+
+/* ---------- round 2: peek, stripes, reactions, reading ring, carousel, contents, «было → стало», parallax, pinned strip, empty rubric ---------- */
+/* a peek at a news under its headline (mouse only) */
+.nw-peek-host { display: inline; }
+.nw-peek { position: fixed; z-index: 70; width: min(20rem, calc(100vw - 16px)); display: grid; overflow: hidden; border-radius: var(--r-lg); background: rgb(var(--card)); color: rgb(var(--ink));
+  border: 1px solid rgb(var(--line)); box-shadow: var(--shadow-3); pointer-events: none; animation: nw-peek-in .16s ease-out both; font-size: .875rem; font-weight: 500; line-height: 1.4; }
+.nw-peek.is-up { transform: translateY(-100%); animation-name: nw-peek-in-up; }
+.nw-peek::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; z-index: 2; background: var(--nw-cat, rgb(var(--brand))); }
+.nw-peek-cover { position: relative; display: block; height: 7.5rem; overflow: hidden; background-size: cover; background-position: center; background-color: rgb(var(--soft)); }
+.nw-peek-in { display: grid; gap: .3rem; padding: .7rem .9rem .8rem 1.1rem; }
+.nw-peek-title { font-size: .9375rem; font-weight: 750; line-height: 1.25; }
+.nw-peek-text { color: rgb(var(--mute)); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.nw-peek-meta { display: flex; gap: .75rem; font-size: .75rem; font-weight: 650; color: rgb(var(--mute)); }
+@keyframes nw-peek-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes nw-peek-in-up { from { opacity: 0; transform: translateY(calc(-100% - 4px)); } to { transform: translateY(-100%); } }
+
+/* the rubric's colour as a stripe on the left of every card: a soft gradient that glows on hover */
+.nb::before { width: 5px; background: linear-gradient(180deg, var(--nw-cat, rgb(var(--brand))), color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 45%, transparent)); transition: width .18s, box-shadow .18s; }
+.nb:hover::before { width: 6px; box-shadow: 0 0 14px color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 65%, transparent); }
+.nw-item::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, var(--nw-cat, rgb(var(--brand))), color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 40%, transparent)); }
+
+/* reactions: a bigger counter, the emoji bounces and «+1» floats up */
+.nw-react-n { font-size: 1rem; font-weight: 800; display: inline-block; }
+.nw-react.is-compact .nw-react-n { font-size: .9375rem; }
+.nw-react-emoji { display: inline-block; font-size: 1.2rem; line-height: 1; }
+.nw-react-emoji.is-bounce { animation: nw-bounce .5s cubic-bezier(.3, 1.6, .5, 1); }
+.nw-react-n.is-bump { animation: nw-bump .4s ease-out; }
+.nw-react-plus1 { position: absolute; left: 50%; top: -.25rem; pointer-events: none; font-size: .8125rem; font-weight: 800; color: rgb(var(--brand));
+  animation: nw-plus1 .9s ease-out forwards; }
+@keyframes nw-bounce { 0% { transform: scale(1); } 35% { transform: scale(1.5) rotate(-10deg); } 65% { transform: scale(.9) rotate(4deg); } 100% { transform: scale(1); } }
+@keyframes nw-bump { 0% { transform: translateY(0); } 40% { transform: translateY(-4px); color: rgb(var(--brand)); } 100% { transform: translateY(0); } }
+@keyframes nw-plus1 { 0% { opacity: 0; transform: translate(-50%, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -1.6rem); } }
+
+/* reading time as a ring: on a feed cover (how long) and floating on the article (how much is left) */
+.nw-ring { position: relative; display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; color: #fff; line-height: 1; }
+.nw-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.nw-ring circle { fill: none; stroke-width: 3; }
+.nw-ring-bg { stroke: rgb(255 255 255 / .28); fill: rgb(8 10 20 / .45) !important; }
+.nw-ring-fg { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset .2s linear; }
+.nw-ring b { position: relative; font-size: .875rem; font-weight: 800; margin-top: -.3rem; }
+.nw-ring small { position: absolute; bottom: .42rem; font-size: .5rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; opacity: .85; }
+.nb-banner > .nw-ring { position: absolute; top: .75rem; right: .75rem; z-index: 2; }
+.nw-ring-float { position: fixed; right: 1rem; bottom: 9.5rem; z-index: 40; border-radius: 50%; box-shadow: var(--shadow-3); animation: nw-top-in .2s ease; }
+.nw-ring-float .nw-ring { width: 2.9rem; height: 2.9rem; }
+.nw-ring-float .nw-ring-bg { stroke: rgb(var(--line)); fill: rgb(var(--card)) !important; }
+.nw-ring-float .nw-ring-fg { stroke: rgb(var(--brand)); }
+.nw-ring-float .nw-ring { color: rgb(var(--ink)); }
+.nw-ring-float.is-done .nw-ring-fg { stroke: rgb(var(--ok)); }
+@media (min-width: 768px) { .nw-ring-float { right: 1.5rem; bottom: 5rem; } }
+
+/* gallery: a row to swipe, with dots */
+.nw-gal-count { margin-left: .4rem; font-size: .8125rem; font-weight: 650; color: rgb(var(--mute)); }
+.nw-gal-track { list-style: none; margin: 0; padding: 0 0 .25rem; display: grid; grid-auto-flow: column; grid-auto-columns: 86%; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.nw-gal-track::-webkit-scrollbar { display: none; }
+.nw-gal-track > li { scroll-snap-align: start; }
+@media (min-width: 768px) { .nw-gal-track { grid-auto-columns: 62%; } }
+.nw-gal-one { max-height: 32rem; }
+.nw-gal-dots { display: flex; justify-content: center; gap: .1rem; margin-top: .35rem; }
+.nw-gal-dots button { position: relative; width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.nw-gal-dots button::after { content: ''; position: absolute; inset: 0; margin: auto; width: 7px; height: 7px; border-radius: var(--r-pill); background: rgb(var(--line)); transition: width .2s, background .2s; }
+.nw-gal-dots button[aria-current='true']::after { width: 18px; background: rgb(var(--brand)); }
+
+/* contents: the part being read is marked; on narrow screens a «≡» button opens it as a sheet */
+.nw-toc button[aria-current='location'] { color: rgb(var(--ink)); font-weight: 800; }
+.nw-split > .nw-toc button[aria-current='location'] { box-shadow: -1rem 0 0 -0.85rem rgb(var(--brand)); }
+.nw-toc-fab { position: fixed; left: 1rem; bottom: 6rem; z-index: 41; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  font-size: 1.35rem; font-weight: 800; color: rgb(var(--ink)); background: rgb(var(--card)); border: 1px solid rgb(var(--line)); box-shadow: var(--shadow-3); cursor: pointer; }
+.nw-toc-scrim { position: fixed; inset: 0; z-index: 44; border: 0; background: rgb(8 10 20 / .4); cursor: pointer; animation: fade-in .15s ease-out; }
+@media (min-width: 768px) { .nw-toc-fab { left: 1.5rem; bottom: 1.5rem; } }
+@media (max-width: 1179.98px) {
+  .nw-toc.is-open { position: fixed; z-index: 45; left: .75rem; right: .75rem; bottom: .75rem; max-height: 65vh; overflow: auto; background: rgb(var(--card)); box-shadow: var(--shadow-3); animation: nw-sheet .2s ease-out; }
+  .nw-toc.is-open ~ .nw-toc-fab, .nw-toc-fab[aria-expanded='true'] { z-index: 46; }
+}
+@media (min-width: 1180px) { .nw-toc-fab, .nw-toc-scrim { display: none; } }
+@keyframes nw-sheet { from { opacity: 0; transform: translateY(1rem); } }
+
+/* «было → стало» in «Что изменилось» */
+.nw-was { padding: 0 .3em; border-radius: .35em; color: rgb(var(--mute)); text-decoration: line-through; text-decoration-color: rgb(var(--bad) / .7); background: rgb(var(--bad) / .08); }
+.nw-arrow { color: rgb(var(--mute)); font-weight: 700; }
+.nw-now { padding: 0 .3em; border-radius: .35em; font-weight: 750; color: rgb(var(--ok)); background: rgb(var(--ok) / .12); }
+
+/* the cover of an article drifts slower than the page */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .nw-article .nw-cover-bg { inset: -12% 0 0; animation: nw-parallax linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
+    html[data-motion='reduce'] .nw-article .nw-cover-bg { animation: none; inset: 0; }
+  }
+}
+@keyframes nw-parallax { from { transform: translateY(0); } to { transform: translateY(12%); } }
+
+/* the pinned news as a strip above the feed */
+.nw-strip { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin-bottom: 1rem; padding: .6rem .6rem .6rem 1.1rem; overflow: hidden;
+  border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 40%, rgb(var(--line)));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 16%, rgb(var(--card))), rgb(var(--card)) 70%); }
+.nw-strip::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--nw-cat, rgb(var(--brand))); }
+.nw-strip-ico { display: inline-grid; place-items: center; color: var(--nw-cat, rgb(var(--brand))); }
+.nw-strip-title { flex: 1 1 12rem; min-width: 0; font-weight: 750; color: rgb(var(--ink)); text-decoration: none; overflow-wrap: anywhere; }
+.nw-strip-title:hover { text-decoration: underline; }
+.nw-strip-x { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; border: 0; border-radius: 50%; background: none; color: rgb(var(--mute)); cursor: pointer; }
+.nw-strip-x:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
+
+/* a rubric with nothing in it: its picture in its colour */
+.nw-rubempty { display: grid; justify-items: center; gap: .5rem; padding: 2.5rem 1.25rem; text-align: center; border-radius: var(--r-xl); border: 1px dashed color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 45%, rgb(var(--line)));
+  background: radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--nw-cat, rgb(var(--brand))) 14%, transparent), transparent 70%); }
+.nw-rubempty-art { position: relative; display: grid; place-items: center; width: 9rem; height: 7rem; overflow: hidden; border-radius: var(--r-lg);
+  background: linear-gradient(135deg, var(--gen, rgb(var(--brand))), color-mix(in srgb, var(--gen, rgb(var(--brand))) 45%, #0b0d18)); }
+.nw-rubempty-art .rb-wrap { inset: 0; width: 100%; opacity: .8; }
+.nw-rubempty:not([style]) .nw-rubempty-art { background: none; }
+.nw-rubempty-title { font-size: 1.125rem; font-weight: 800; }
+.nw-rubempty-text { max-width: 28rem; color: rgb(var(--mute)); }
+.nw-rubempty .btn { margin-top: .5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim { animation: none; }
+  .nw-react-plus1 { display: none; }
+}
+html[data-motion='reduce'] :is(.nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim) { animation: none; }
+html[data-motion='reduce'] .nw-react-plus1 { display: none; }

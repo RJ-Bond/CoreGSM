@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
 import { ago, fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
@@ -123,6 +124,13 @@ function useServerList(servers: Server[] | null | undefined): Server[] | null {
   return servers ?? q.data ?? null;
 }
 
+/** the picture behind a news page without a picture of its own: the first picture of the servers it is about, if any */
+export function useBackdropShot(c: Card | null, servers: Server[] | null | undefined): string | null {
+  const list = useServerList(servers);
+  if (!c || c.image) return null;
+  return serverShots([...c.statusIds, ...mentionedServerIds(c.text)], list, (x) => coverUrlOf(x.coverUrl, x.game, false), 1)[0]?.url ?? null;
+}
+
 /** the pictures of the servers of a news side by side, cut on a slant (one, two or three) */
 function Shots({ shots }: { shots: { id: number; url: string; name: string }[] }) {
   return (
@@ -165,6 +173,26 @@ export function WhenLine({ c }: { c: Card }) {
       <span className="nw-when-at">{when}{till}</span>
       {st.phase === 'on' && st.end && <span className="nw-when-bar" aria-hidden><i style={{ width: `${Math.round(st.progress * 100)}%` }} /></span>}
     </div>
+  );
+}
+
+/**
+ * The reading time as a small ring on a cover: the more minutes, the fuller the ring (a full ring is ten minutes and more).
+ * On the news page the same ring fills as the visitor reads (see ReadRing in NewsArticle).
+ */
+export function ReadRing({ minutes, progress, label }: { minutes: number; progress?: number; label?: string }) {
+  const part = progress ?? Math.min(1, minutes / 10);
+  const r = 15;
+  const len = 2 * Math.PI * r;
+  return (
+    <span className="nw-ring" title={label ?? t('nw.readTime', { n: minutes })} aria-label={label ?? t('nw.readTime', { n: minutes })}>
+      <svg viewBox="0 0 36 36" aria-hidden>
+        <circle cx="18" cy="18" r={r} className="nw-ring-bg" />
+        <circle cx="18" cy="18" r={r} className="nw-ring-fg" strokeDasharray={len} strokeDashoffset={len * (1 - part)} />
+      </svg>
+      <b>{minutes}</b>
+      <small>{t('nw.minShort')}</small>
+    </span>
   );
 }
 
@@ -270,6 +298,7 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
           </span>
           <h3 className="nb-title">{breakable(c.title)}</h3>
         </span>
+        {minutes >= 2 && <ReadRing minutes={minutes} />}
       </a>
       <div className="nb-body">
         {c.countdownAt != null && c.category === 'maintenance' && <WorkLine at={c.countdownAt} fields={c.fields} />}
@@ -298,13 +327,68 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
   );
 }
 
+/**
+ * A mouse resting on a headline for a moment opens a small card under it: the cover, the headline and the first lines, so the
+ * visitor sees what is inside without opening it. Touch screens have no hover: nothing changes there.
+ */
+function Peek({ c, servers, children }: { c: Card; servers: Server[] | null | undefined; children: ReactNode }) {
+  // the card lives in a fixed layer: the list items clip what sticks out of them
+  const [at, setAt] = useState<{ left: number; top: number; up: boolean } | null>(null);
+  const host = useRef<HTMLSpanElement>(null);
+  const timer = useRef<number | null>(null);
+  const stop = () => { if (timer.current != null) window.clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => stop, []);
+  useEffect(() => {
+    if (!at) return undefined;
+    const close = () => setAt(null);
+    window.addEventListener('scroll', close, { passive: true });
+    return () => window.removeEventListener('scroll', close);
+  }, [at]);
+  const enter = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    stop();
+    timer.current = window.setTimeout(() => {
+      const r = host.current?.getBoundingClientRect();
+      if (!r) return;
+      const up = r.bottom + 280 > window.innerHeight && r.top > 300;
+      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 336)), top: up ? r.top - 8 : r.bottom + 8, up });
+    }, 350);
+  };
+  const leave = () => { stop(); setAt(null); };
+  return (
+    <span className="nw-peek-host" ref={host} onPointerEnter={enter} onPointerLeave={leave} onFocus={leave}>
+      {children}
+      {at && createPortal(<PeekCard c={c} servers={servers} at={at} />, document.body)}
+    </span>
+  );
+}
+
+function PeekCard({ c, servers, at }: { c: Card; servers: Server[] | null | undefined; at: { left: number; top: number; up: boolean } }) {
+  const cv = useCover(c, servers, true);
+  const minutes = readingMinutes(c.text);
+  const text = plainExcerpt(c.text, 220);
+  return (
+    <span className={`nw-peek ${at.up ? 'is-up' : ''}`} role="tooltip" style={{ left: at.left, top: at.top, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
+      <span className={`nw-peek-cover ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} style={cv.style} aria-hidden>{cv.art}</span>
+      <span className="nw-peek-in">
+        <b className="nw-peek-title">{c.title}</b>
+        {text && <span className="nw-peek-text">{text}</span>}
+        <span className="nw-peek-meta">
+          {c.at && <span>{newsWhen(c.at)}</span>}
+          {minutes > 0 && <span>{t('nw.readTime', { n: minutes })}</span>}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function Row({ c, servers }: { c: Card; servers: Server[] | null | undefined }) {
   const href = `/news/${c.id}`;
   const cv = useCover(c, servers, true);
   const minutes = readingMinutes(c.text);
   const likes = c.reactions.reduce((a, r) => a + r.count, 0);
   return (
-    <article className="nf-item nw-item" style={{ ['--nf-accent' as string]: c.accent }}>
+    <article className="nf-item nw-item" style={{ ['--nf-accent' as string]: c.accent, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
       <a className={`nf-thumb nw-thumb ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title} tabIndex={-1}>
         {cv.art}
       </a>
@@ -314,7 +398,7 @@ export function Row({ c, servers }: { c: Card; servers: Server[] | null | undefi
           <CategoryChip category={c.category} />
           {c.at && <span className="nw-date">{newsWhen(c.at)}</span>}
         </div>
-        <h3 className="nf-item-title"><a href={href}>{c.title}</a></h3>
+        <h3 className="nf-item-title"><Peek c={c} servers={servers}><a href={href}>{c.title}</a></Peek></h3>
         {c.text && <div className="nf-text is-clamped-2"><NewsText text={plainExcerpt(c.text, 240)} /></div>}
         <div className="nf-actions">
           {c.countdownAt && <Countdown at={c.countdownAt} label={c.countdownLabel} compact />}

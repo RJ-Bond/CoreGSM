@@ -9,7 +9,8 @@ import { IconNews, LoadError, PageHead, StateView, fmtDateTime, usePoll } from '
 import { NewsArticle } from './NewsArticle';
 import { CategoryIcon, PinIcon } from './NewsIcons';
 import { Countdown, categoryLabel, useNewsServers } from './NewsParts';
-import { cardOf, hasGeneratedCover, PublicFeed } from './PublicFeed';
+import { cardOf, hasGeneratedCover, PublicFeed, useBackdropShot } from './PublicFeed';
+import RubricArt from './RubricArt';
 import { markSeen, readSeen } from './newsSeen';
 import { CATEGORY_HEX, isRubricFilter, orderFeed, visibleRubrics, type RubricFilter } from './newsLogic';
 
@@ -131,6 +132,24 @@ function FeedSkeleton() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** a strip above the feed with the pinned news (its timer when it counts down to something); it can be put away until the next one */
+function PinnedStrip({ n }: { n: PublicNews }) {
+  const c = cardOf(n);
+  const key = 'news_strip_hidden';
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === String(c.id); } catch { return false; } });
+  if (hidden) return null;
+  const at = c.countdownAt != null && c.countdownAt > Date.now() ? c.countdownAt : null;
+  const hide = () => { try { localStorage.setItem(key, String(c.id)); } catch { /* private mode */ } setHidden(true); };
+  return (
+    <div className="nw-strip fade-in" style={{ ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
+      <span className="nw-strip-ico" aria-hidden><PinIcon /></span>
+      <a className="nw-strip-title" href={`/news/${c.id}`}>{c.title}</a>
+      {at != null && <Countdown at={at} label={c.countdownLabel} compact />}
+      <button type="button" className="nw-strip-x" onClick={hide} aria-label={t('nw.strip.hide')} title={t('nw.strip.hide')}>✕</button>
     </div>
   );
 }
@@ -295,14 +314,14 @@ export function NewsListPage() {
             </>
           )}
           {loaded && ordered.length > 0 && shown.length === 0 && (
-            <StateView
-              kind="empty"
-              art={<NewsArt />}
-              title={t('nw.emptyRubric.title')}
-              text={t('nw.emptyRubric.text')}
-              action={<button type="button" className="btn btn-soft" onClick={() => setRubric('all')}>{t('nw.showAll')}</button>}
-            />
+            <div className="nw-rubempty" style={filter === 'all' ? undefined : { ['--nw-cat' as string]: CATEGORY_HEX[filter], ['--gen' as string]: CATEGORY_HEX[filter] }}>
+              <span className="nw-rubempty-art" aria-hidden>{filter === 'all' ? <NewsArt /> : <span className="rb-wrap"><RubricArt category={filter} /></span>}</span>
+              <b className="nw-rubempty-title">{filter === 'all' ? t('nw.emptyRubric.title') : t('nw.emptyRubric.named', { rubric: categoryLabel(filter) })}</b>
+              <span className="nw-rubempty-text">{t('nw.emptyRubric.text')}</span>
+              <button type="button" className="btn btn-soft" onClick={() => setRubric('all')}>{t('nw.showAll')}</button>
+            </div>
           )}
+          {loaded && pinned[0] && <PinnedStrip key={pinned[0].id} n={pinned[0]} />}
           {shown.length > 0 && <div className="fade-in" key={`${filter}-${sort}-${dense ? 'd' : 'c'}`}><PublicFeed items={shown} servers={servers} seen={seen} dense={dense} plain={sort !== 'new'} /></div>}
           {hasMore && (
             <div className="ne-more" ref={more}>
@@ -401,6 +420,7 @@ export function NewsArticlePage({ id }: { id: number }) {
 
   useEffect(() => { setItem(null); setError(null); }, [id]);
   const card = item ? cardOf(item) : null;
+  const shot = useBackdropShot(card, servers);
   // «Читайте также» comes in the answer for the item (the same rubric first)
   const related = item?.related ?? [];
 
@@ -413,8 +433,8 @@ export function NewsArticlePage({ id }: { id: number }) {
   return (
     <div className="nw-page">
       {card && (
-        card.image
-          ? <div className="nw-backdrop" aria-hidden style={{ backgroundImage: `url("${card.image}")` }} />
+        card.image || shot
+          ? <div className="nw-backdrop" aria-hidden style={{ backgroundImage: `url("${card.image ?? shot}")` }} />
           : <div className={`nw-backdrop ${hasGeneratedCover(card, servers) ? 'is-flat' : ''}`} aria-hidden style={{ ['--gen' as string]: CATEGORY_HEX[card.category] }} />
       )}
       <div className="nw-article-wrap">
