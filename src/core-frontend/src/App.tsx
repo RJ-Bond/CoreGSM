@@ -407,6 +407,7 @@ export default function App() {
     const token = sub.split('/')[0];
     return (
       <AuthContext.Provider value={ctx}>
+        <MapBackground />
         <AuthShell>
           <PageFrame>
             {rawPage === 'forgot' ? <ForgotPassword /> : rawPage === 'reset' ? <ResetPassword token={token} /> : <VerifyEmail token={token} />}

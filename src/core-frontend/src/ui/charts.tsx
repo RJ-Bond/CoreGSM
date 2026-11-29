@@ -185,9 +185,8 @@ function HeroSpark({ pts, down, color, label, top, spanMin }: { pts: number[]; d
   return (
     <div className="relative" onPointerMove={near} onPointerDown={near} onPointerLeave={() => setHover(null)}>
       <SmoothArea values={pts} down={down} color={color} w={560} h={130} grid fill={0.3} strokeWidth={2} className="h-[130px]" label={label} />
-      {/* the scale: the top of the day and the zero line (the curve starts at zero) */}
+      {/* the scale: the top of the day (the zero is the bottom line; a «0» there stood on the times) */}
       <span aria-hidden className="spark-axis" style={{ top: `${(1 - 1 / 1.12) * 100 + 1}%` }}>{t('d2.ch.peak', { n: Math.round(top) })}</span>
-      <span aria-hidden className="spark-axis" style={{ bottom: '3%' }}>0</span>
       <span aria-hidden className="spark-times"><span>{ageLabel(spanMin)}</span>{spanMin >= 60 && <span>{ageLabel(spanMin / 2)}</span>}<span>{t('spark.now')}</span></span>
       {hover != null && (
         <>

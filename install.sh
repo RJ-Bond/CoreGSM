@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="9227071dbb36"
+COREGSM_BUILD="c17b25e3ad1a"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.97"
+COREGSM_VERSION="1.2.98"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -124916,6 +124916,7 @@ export default function App() {
     const token = sub.split('/')[0];
     return (
       <AuthContext.Provider value={ctx}>
+        <MapBackground />
         <AuthShell>
           <PageFrame>
             {rawPage === 'forgot' ? <ForgotPassword /> : rawPage === 'reset' ? <ResetPassword token={token} /> : <VerifyEmail token={token} />}
@@ -145863,7 +145864,7 @@ export function QuietList({ servers }: { servers: Server[] }) {
   if (servers.length === 0) return null;
   return (
     <section className="home-quiet" aria-label={t('home.quiet.title')}>
-      <h2 className="srv-grp">{t('home.quiet.title')} <span className="text-mute">{servers.length}</span></h2>
+      <h2 className="srv-grp">{t('home.quiet.title')} <span className="text-mute">· {servers.length}</span></h2>
       <ul className="home-quiet-list">
         {servers.map((s) => (
           <li key={s.id} className="home-quiet-row">
@@ -145872,8 +145873,9 @@ export function QuietList({ servers }: { servers: Server[] }) {
               <a href={`/servers/${s.id}`} className="home-quiet-link block truncate font-extrabold">{s.name}</a>
               <span className="block truncate text-xs font-semibold text-mute">{gameLabel(s.game)}</span>
             </span>
-            {s.ping != null && <span className={`shrink-0 text-fs-sm font-bold ${TONE_TEXT[pingTone(s.ping).tone]}`}>{t('d2.bot.ms', { n: s.ping })}</span>}
-            <span className="shrink-0 text-fs-sm font-bold tabular-nums text-mute">0/{s.maxPlayers}</span>
+            {/* the columns keep their place whether a game reports its ping or not */}
+            <span className={`home-quiet-ping text-fs-sm font-bold tabular-nums ${s.ping != null ? TONE_TEXT[pingTone(s.ping).tone] : 'text-mute'}`}>{s.ping != null ? t('d2.bot.ms', { n: s.ping }) : '—'}</span>
+            <span className="home-quiet-places text-fs-sm font-bold tabular-nums text-mute">0/{s.maxPlayers}</span>
             <span className="relative z-10 shrink-0"><QuickMenu s={s} /></span>
           </li>
         ))}
@@ -186805,7 +186807,7 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 :root[data-ember='1'] .pulse.is-compact, .pulse.is-compact { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 16px; padding: 12px 52px 12px 14px; align-items: center; }
 :root[data-ember='1'] .pulse.is-compact .pulse-nums, .pulse.is-compact .pulse-nums { grid-column: 1; grid-row: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 :root[data-ember='1'] .pulse.is-compact .pulse-nums > div { padding: 7px 10px; }
-:root[data-ember='1'] .pulse.is-compact .pulse-nums dt { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-ember='1'] .pulse.is-compact .pulse-nums dt { font-size: var(--fs-xs); line-height: 1.2; white-space: normal; overflow-wrap: normal; min-height: 2.4em; }
 :root[data-ember='1'] .pulse.is-compact .pulse-nums dd { margin-top: 1px; font-size: 20px; }
 :root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { grid-column: 2; grid-row: auto; min-height: 0; }
 :root[data-ember='1'] .pulse.is-compact .pulse-plot, .pulse.is-compact .pulse-plot { height: 52px; }
@@ -186862,12 +186864,17 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 .home-down-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: var(--r-lg); background: rgb(var(--badbg)); color: rgb(var(--bad)); box-shadow: inset 0 0 0 1px rgb(var(--bad) / .35); }
 .home-down-row a { color: rgb(var(--ink)); }
 .home-down-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--bad)); }
-.home-quiet-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
-.home-quiet-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-1), inset 0 0 0 1px rgb(var(--line)); }
-.home-quiet-row:hover { box-shadow: var(--shadow-2), inset 0 0 0 1px rgb(var(--brand) / .4); }
+/* the servers nobody is on: one card with a row each (not tiles of two widths with a lonely half-width one), the ping and the places
+   in columns of their own so the rows line up */
+.home-quiet-list { margin: 8px 0 0; padding: 4px; list-style: none; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-1), inset 0 0 0 1px rgb(var(--line)); }
+.home-quiet-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) 4.5rem 3.75rem 32px; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: calc(var(--r-lg) - 4px); }
+.home-quiet-row + .home-quiet-row { box-shadow: inset 0 1px 0 rgb(var(--line)); }
+.home-quiet-row:hover { background: rgb(var(--soft)); }
+.home-quiet-ping, .home-quiet-places { text-align: right; white-space: nowrap; }
+@media (max-width: 420px) { .home-quiet-row { grid-template-columns: 32px minmax(0, 1fr) auto auto 28px; gap: 8px; } }
 .home-quiet-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 /* the names in the big card fade out at the edge instead of being cut in half; in a narrow tile the faces give way, not the ping */
-.hero3 .h3-row .srv-names { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.hero3 .h3-row .srv-names .more { position: sticky; right: 0; z-index: 1; flex: none; margin-left: auto; background: rgb(var(--card)); color: rgb(var(--ink)); box-shadow: -18px 0 14px -4px rgb(20 12 10 / .85); }
 .srv-tile .srv-count .srv-who { min-width: 0; overflow: hidden; }
 .srv-tile .srv-count > span:last-child { flex: none; }
 __COREGSM_EOF__
@@ -188099,9 +188106,8 @@ function HeroSpark({ pts, down, color, label, top, spanMin }: { pts: number[]; d
   return (
     <div className="relative" onPointerMove={near} onPointerDown={near} onPointerLeave={() => setHover(null)}>
       <SmoothArea values={pts} down={down} color={color} w={560} h={130} grid fill={0.3} strokeWidth={2} className="h-[130px]" label={label} />
-      {/* the scale: the top of the day and the zero line (the curve starts at zero) */}
+      {/* the scale: the top of the day (the zero is the bottom line; a «0» there stood on the times) */}
       <span aria-hidden className="spark-axis" style={{ top: `${(1 - 1 / 1.12) * 100 + 1}%` }}>{t('d2.ch.peak', { n: Math.round(top) })}</span>
-      <span aria-hidden className="spark-axis" style={{ bottom: '3%' }}>0</span>
       <span aria-hidden className="spark-times"><span>{ageLabel(spanMin)}</span>{spanMin >= 60 && <span>{ageLabel(spanMin / 2)}</span>}<span>{t('spark.now')}</span></span>
       {hover != null && (
         <>

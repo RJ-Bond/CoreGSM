@@ -47,7 +47,7 @@ export function QuietList({ servers }: { servers: Server[] }) {
   if (servers.length === 0) return null;
   return (
     <section className="home-quiet" aria-label={t('home.quiet.title')}>
-      <h2 className="srv-grp">{t('home.quiet.title')} <span className="text-mute">{servers.length}</span></h2>
+      <h2 className="srv-grp">{t('home.quiet.title')} <span className="text-mute">· {servers.length}</span></h2>
       <ul className="home-quiet-list">
         {servers.map((s) => (
           <li key={s.id} className="home-quiet-row">
@@ -56,8 +56,9 @@ export function QuietList({ servers }: { servers: Server[] }) {
               <a href={`/servers/${s.id}`} className="home-quiet-link block truncate font-extrabold">{s.name}</a>
               <span className="block truncate text-xs font-semibold text-mute">{gameLabel(s.game)}</span>
             </span>
-            {s.ping != null && <span className={`shrink-0 text-fs-sm font-bold ${TONE_TEXT[pingTone(s.ping).tone]}`}>{t('d2.bot.ms', { n: s.ping })}</span>}
-            <span className="shrink-0 text-fs-sm font-bold tabular-nums text-mute">0/{s.maxPlayers}</span>
+            {/* the columns keep their place whether a game reports its ping or not */}
+            <span className={`home-quiet-ping text-fs-sm font-bold tabular-nums ${s.ping != null ? TONE_TEXT[pingTone(s.ping).tone] : 'text-mute'}`}>{s.ping != null ? t('d2.bot.ms', { n: s.ping }) : '—'}</span>
+            <span className="home-quiet-places text-fs-sm font-bold tabular-nums text-mute">0/{s.maxPlayers}</span>
             <span className="relative z-10 shrink-0"><QuickMenu s={s} /></span>
           </li>
         ))}
