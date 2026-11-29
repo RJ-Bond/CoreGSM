@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="f90bbbffb661"
+COREGSM_BUILD="fdeb4c8a1d09"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.99"
+COREGSM_VERSION="1.3.0"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -134973,6 +134973,7 @@ __COREGSM_EOF__
 import { createContext, Fragment, useContext, useState, type ReactNode } from 'react';
 import { t, t as tr } from '../../i18n';
 import { toast } from '../../ui';
+import { ServerMention } from './ServerMention';
 
 /**
  * Discord markdown for the message preview, in Discord's own dark and light colours:
@@ -135157,7 +135158,9 @@ function InlineCode({ children }: { children: ReactNode }) {
 
 function Link({ href, children, wrap }: { href: string; children: ReactNode; wrap?: boolean }) {
   const th = useContext(ThemeCtx);
-  return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: th.link }} className={`hover:underline ${wrap ? 'break-all' : ''}`}>{children}</a>;
+  const plain = <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: th.link }} className={`hover:underline ${wrap ? 'break-all' : ''}`}>{children}</a>;
+  // a server of the panel named in a news is a chip (only where the news text turns them on: not in the Discord preview)
+  return /\/servers\/\d+\/?$/.test(href) ? <ServerMention href={href} plain={plain}>{children}</ServerMention> : plain;
 }
 
 // ---------- blocks ----------
@@ -135937,7 +135940,7 @@ import { api, type NewsReaction, type PublicNews, type PublicNewsFull, type Serv
 import { t } from '../../i18n';
 import { ago, fmtDateTime, toast } from '../../ui';
 import { IconShare } from '../../icons';
-import { cardOf, newsWhen, NewsCover, Row } from './PublicFeed';
+import { cardOf, newsWhen, NewsCover, Row, WhenLine } from './PublicFeed';
 import { IconCopyLink } from './NewsIcons';
 import { Comments } from './Comments';
 import { extractHeadings, readingMinutes, wasEdited } from './newsLogic';
@@ -136067,6 +136070,7 @@ export function NewsArticle({
           </div>
         )}
         {c.countdownAt != null && c.category === 'maintenance' && <WorkPlaque at={c.countdownAt} title={c.title} fields={c.fields} newsId={item.id} preview={preview} />}
+        <WhenLine c={c} />
         <div className={headings.length >= 3 ? 'nw-split' : 'nw-plain'}>
         {headings.length >= 3 && (
           <nav className="nw-toc" aria-label={t('nw.toc')}>
@@ -136210,6 +136214,7 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/news"
   cat > "$APP_DIR/core-frontend/src/components/news/NewsParts.tsx" << '__COREGSM_EOF__'
 import { useEffect, useRef, useState } from 'react';
+import { ServerChipsCtx } from './ServerMention';
 import { api, type NewsAction, type NewsCategory, type NewsChange, type NewsReaction, type Server } from '../../api';
 import { t, useI18n } from '../../i18n';
 import { Burst, GameAvatar, StatusPill, UserAvatar, navigate, toast, usePoll } from '../../ui';
@@ -136241,6 +136246,7 @@ export const PANEL_THEME: DTheme = {
 export function NewsText({ text, fields, className = '' }: { text: string; fields?: { name: string; value: string }[]; className?: string }) {
   return (
     <ThemeCtx.Provider value={PANEL_THEME}>
+      <ServerChipsCtx.Provider value>
       <div className={`nw-prose ${className}`}>
         {text && <DiscordMd text={text} />}
         {fields && fields.length > 0 && (
@@ -136254,6 +136260,7 @@ export function NewsText({ text, fields, className = '' }: { text: string; field
           </dl>
         )}
       </div>
+      </ServerChipsCtx.Provider>
     </ThemeCtx.Provider>
   );
 }
@@ -137279,13 +137286,18 @@ export function Preview({
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/news"
   cat > "$APP_DIR/core-frontend/src/components/news/PublicFeed.tsx" << '__COREGSM_EOF__'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
 import { ago, fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
 import { useAuth } from '../../auth';
-import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine } from './NewsParts';
-import { CategoryIcon, IconCopyLink, IconEditPen } from './NewsIcons';
+import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine, useNow } from './NewsParts';
+import RubricArt from './RubricArt';
+import { mentionedServerIds, parseStart, serverShots, spanText, whenFields, whenState } from './newsArt';
+import { durationMinutes } from './model';
+import { coverUrlOf } from '../../cover';
+import { useApiQuery } from '../../ui/query';
+import { IconCopyLink, IconEditPen } from './NewsIcons';
 import {
   CATEGORY_HEX, categoryOf, defaultCoverBackground, galleryUrls, groupByMonth, isFresh, isGeneratedCover, isPinned, newsImage, plainExcerpt, readingMinutes,
 } from './newsLogic';
@@ -137393,13 +137405,65 @@ export const hasGeneratedCover = (c: Card, servers: Server[] | null | undefined)
 /** the colour a generated cover is drawn in: the rubric's */
 const genVars = (c: Card): CSSProperties => ({ ['--gen' as string]: CATEGORY_HEX[c.category] });
 
+/** the servers for the covers: the ones the page gave, else the list the panel keeps anyway (one request for all the cards) */
+function useServerList(servers: Server[] | null | undefined): Server[] | null {
+  const q = useApiQuery<Server[]>('/servers', { enabled: !servers });
+  return servers ?? q.data ?? null;
+}
+
+/** the pictures of the servers of a news side by side, cut on a slant (one, two or three) */
+function Shots({ shots }: { shots: { id: number; url: string; name: string }[] }) {
+  return (
+    <span className={`nw-shots n${shots.length}`} aria-hidden>
+      {shots.map((x) => <i key={x.id} style={{ backgroundImage: `url("${x.url}")` }} />)}
+    </span>
+  );
+}
+
+/**
+ * What the banner of a news shows when it has no picture of its own: the pictures of the servers it is about (the affected ones and
+ * the ones linked in the text), else a picture of its rubric drawn by the panel, else (a game is set) the game's cover.
+ */
+function useCover(c: Card, servers: Server[] | null | undefined, small = false): { cls: string; style: CSSProperties; art: ReactNode; gen: boolean } {
+  const list = useServerList(servers);
+  const shots = c.image ? [] : serverShots([...c.statusIds, ...mentionedServerIds(c.text)], list, (x) => coverUrlOf(x.coverUrl, x.game, small));
+  if (shots.length) return { cls: 'has-shots', style: {}, art: <Shots shots={shots} />, gen: false };
+  const gen = hasGeneratedCover(c, list);
+  if (gen) return { cls: 'nw-gen', style: genVars(c), art: <span className="rb-wrap"><RubricArt category={c.category} /></span>, gen: true };
+  return { cls: '', style: coverStyle(c, list, small), art: null, gen: false };
+}
+
+/**
+ * When a planned thing of a news starts and where it is now, from its fields («Начало», «Длительность») when no countdown was set:
+ * «⏳ через 3 ч 10 мин», «🔧 идёт · осталось 8 мин» with a bar of the part done, «✅ завершено».
+ */
+export function WhenLine({ c }: { c: Card }) {
+  const { lang } = useI18n();
+  const now = useNow();
+  const f = whenFields(c.fields);
+  const at = !c.countdownAt && f.start && c.at ? parseStart(f.start, c.at, c.text) : null;
+  if (at == null) return null;
+  const st = whenState(at, durationMinutes(f.length ?? ''), now);
+  const when = new Date(at).toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const till = st.end ? `–${new Date(st.end).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' })}` : '';
+  return (
+    <div className={`nw-when is-${st.phase}`} role="status">
+      <span className="nw-when-ico" aria-hidden>{st.phase === 'soon' ? '⏳' : st.phase === 'on' ? '🔧' : '✅'}</span>
+      <b>{st.phase === 'soon' ? t('nw.when.soon', { span: spanText(st.left, lang) }) : st.phase === 'on' ? (st.end ? t('nw.when.on', { span: spanText(st.left, lang) }) : t('nw.when.onOpen')) : t('nw.when.done')}</b>
+      <span className="nw-when-at">{when}{till}</span>
+      {st.phase === 'on' && st.end && <span className="nw-when-bar" aria-hidden><i style={{ width: `${Math.round(st.progress * 100)}%` }} /></span>}
+    </div>
+  );
+}
+
 /** big cover with the title over a bottom gradient; used by the feed hero and by the news page */
 export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDate = true }: { c: Card; servers: Server[] | null | undefined; as?: 'h1' | 'h2'; href?: string; tall?: boolean; withDate?: boolean }) {
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers);
+  const gen = cv.gen;
   return (
     <div className={`nw-cover ${tall ? 'is-tall' : ''} ${gen ? 'is-gen' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ...(gen ? genVars(c) : {}) }}>
-      <div className={`nw-cover-bg ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} style={gen ? undefined : coverStyle(c, servers)} aria-hidden>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={96} /></span>}
+      <div className={`nw-cover-bg ${cv.cls}`} data-v={gen ? c.id % 4 : undefined} style={gen ? undefined : cv.style} aria-hidden>
+        {cv.art}
       </div>
       <div className="nw-cover-shade" aria-hidden />
       <div className="nw-cover-in">
@@ -137429,11 +137493,11 @@ function monthFormatter(lang: 'ru' | 'en') {
  */
 export function NewsBanner({ c, children }: { c: Card; children?: ReactNode }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, null);
+  const cv = useCover(c, null);
   return (
     <article className="nb nb-compact" style={{ ['--nf-accent' as string]: c.accent }}>
-      <a className={`nb-banner ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, null)} aria-label={c.title}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={72} /></span>}
+      <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
+        {cv.art}
         <span className="nb-banner-in">
           <span className="nb-chips">
             <CategoryChip category={c.category} />
@@ -137456,7 +137520,17 @@ export function NewsBanner({ c, children }: { c: Card; children?: ReactNode }) {
  */
 function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] | null | undefined; lang: 'ru' | 'en'; seen: number | null; lead?: boolean }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers);
+  // came by a link to this news (/news#n-12): it is brought into view and lights up for a moment
+  const box = useRef<HTMLElement>(null);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.hash !== `#n-${c.id}`) return undefined;
+    box.current?.scrollIntoView({ block: 'center' });
+    setFlash(true);
+    const id = window.setTimeout(() => setFlash(false), 2600);
+    return () => window.clearTimeout(id);
+  }, [c.id]);
   const { me } = useAuth();
   const canEdit = me?.role === 'admin' || !!me?.perms?.includes('news');
   const minutes = readingMinutes(c.text);
@@ -137471,14 +137545,14 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
     try { await navigator.clipboard.writeText(`${window.location.origin}/n/${c.id}`); toast(t('nw.copied')); } catch { toast(t('nw.copyFail'), 'err'); }
   };
   return (
-    <article className={`nb ${c.pinned ? 'is-pinned' : ''} ${lead ? 'is-lead' : ''} ${read ? 'is-read' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
+    <article ref={box} id={`n-${c.id}`} className={`nb ${c.pinned ? 'is-pinned' : ''} ${lead ? 'is-lead' : ''} ${read ? 'is-read' : ''} ${fresh ? 'is-fresh' : ''} ${flash ? 'is-flash' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
       {/* the whole card is the link; the buttons and links inside the text stay clickable above it */}
       <a className="nb-stretch" href={href} tabIndex={-1} aria-label={c.title} />
-      <a className={`nb-banner ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, servers)} aria-label={c.title}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={96} /></span>}
+      <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
+        {cv.art}
         <span className="nb-banner-in">
           <span className="nb-chips">
-            {fresh && <span className="nw-new">{t('nw.new')}</span>}
+            {fresh && <span className="nw-new"><i aria-hidden />{t('nw.new')}</span>}
             {c.pinned && <PinChip />}
             <CategoryChip category={c.category} />
           </span>
@@ -137487,6 +137561,7 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
       </a>
       <div className="nb-body">
         {c.countdownAt != null && c.category === 'maintenance' && <WorkLine at={c.countdownAt} fields={c.fields} />}
+        <WhenLine c={c} />
         {(c.text || c.fields.length > 0) && <div className={`nb-text ${long ? 'is-long' : ''} ${open ? 'is-open' : ''}`}><NewsText text={c.text} fields={c.fields} /></div>}
         {long && <button type="button" className="nb-expand" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? t('nw.collapse') : t('nw.expand')}</button>}
         {c.countdownAt != null && c.category !== 'maintenance' && <Countdown at={c.countdownAt} label={c.countdownLabel} compact />}
@@ -137513,13 +137588,13 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
 
 export function Row({ c, servers }: { c: Card; servers: Server[] | null | undefined }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers, true);
   const minutes = readingMinutes(c.text);
   const likes = c.reactions.reduce((a, r) => a + r.count, 0);
   return (
     <article className="nf-item nw-item" style={{ ['--nf-accent' as string]: c.accent }}>
-      <a className={`nf-thumb nw-thumb ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, servers, true)} aria-label={c.title} tabIndex={-1}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={64} /></span>}
+      <a className={`nf-thumb nw-thumb ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title} tabIndex={-1}>
+        {cv.art}
       </a>
       <div className="nf-item-in">
         <div className="nw-chips">
@@ -137577,6 +137652,116 @@ export function PublicFeed({ items, servers, flat = false, seen = null, dense = 
         </section>
       ))}
     </div>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components/news"
+  cat > "$APP_DIR/core-frontend/src/components/news/RubricArt.tsx" << '__COREGSM_EOF__'
+import type { NewsCategory } from '../../api';
+
+/**
+ * The picture of a rubric for a news without a picture of its own and without servers to show: drawn here, in white lines over the
+ * colour of the rubric, quietly moving (the moves stop with «less motion»). Decoration only.
+ */
+export default function RubricArt({ category }: { category: NewsCategory }) {
+  return (
+    <svg className={`rb-art rb-${category}`} viewBox="0 0 240 140" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      {category === 'maintenance' && (
+        <>
+          {/* two gears that turn against each other, and the stripes of a road sign at the bottom */}
+          <g className="rb-spin" style={{ transformOrigin: '150px 62px' }}>
+            <circle cx="150" cy="62" r="26" strokeWidth="3" />
+            <circle cx="150" cy="62" r="9" strokeWidth="3" />
+            {Array.from({ length: 8 }, (_, i) => <path key={i} d="M150 30v-10" strokeWidth="7" transform={`rotate(${i * 45} 150 62)`} />)}
+          </g>
+          <g className="rb-spin-back" style={{ transformOrigin: '196px 96px' }}>
+            <circle cx="196" cy="96" r="15" strokeWidth="3" />
+            <circle cx="196" cy="96" r="5" strokeWidth="3" />
+            {Array.from({ length: 6 }, (_, i) => <path key={i} d="M196 78v-7" strokeWidth="6" transform={`rotate(${i * 60 + 30} 196 96)`} />)}
+          </g>
+          <g className="rb-stripes" strokeWidth="0" fill="currentColor" opacity=".35">
+            {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${60 + i * 22} 140l14-16h10l-14 16z`} />)}
+          </g>
+        </>
+      )}
+      {category === 'announcement' && (
+        <>
+          {/* a megaphone with the waves of its voice */}
+          <path d="M112 54h16l42-22v76l-42-22h-16a6 6 0 0 1-6-6V60a6 6 0 0 1 6-6z" strokeWidth="3.5" />
+          <path d="M122 86l6 26h12l-4-24" strokeWidth="3.5" />
+          {[0, 1, 2].map((i) => <path key={i} className="rb-wave" style={{ animationDelay: `${i * 0.6}s` }} d={`M${184 + i * 14} ${50 - i * 8}a${30 + i * 14} ${30 + i * 14} 0 0 1 0 ${40 + i * 16}`} strokeWidth="3" />)}
+        </>
+      )}
+      {category === 'update' && (
+        <>
+          {/* a rocket on its way up, the stars around it */}
+          <g className="rb-float">
+            <path d="M178 22c-22 8-36 30-40 52l14 14c22-4 44-18 52-40l-2-24-24-2z" strokeWidth="3.5" />
+            <circle cx="180" cy="44" r="7" strokeWidth="3" />
+            <path d="M138 74l-14 4 10 10M152 88l-4 14-10-10" strokeWidth="3" />
+            <path className="rb-flame" d="M132 92c-10 4-16 14-16 22 8 0 18-6 22-16" strokeWidth="3" />
+          </g>
+          {[[86, 30], [108, 112], [214, 104], [70, 84]].map(([x, y], i) => <path key={i} className="rb-twinkle" style={{ animationDelay: `${i * 0.7}s` }} d={`M${x} ${y - 7}v14M${x - 7} ${y}h14`} strokeWidth="2.5" />)}
+        </>
+      )}
+      {category === 'wipe' && (
+        <>
+          {/* the world cracks and a clock counts down */}
+          <circle cx="166" cy="66" r="38" strokeWidth="3.5" />
+          <path d="M166 40v26" strokeWidth="3.5" />
+          <path className="rb-hand" style={{ transformOrigin: '166px 66px' }} d="M166 66l20 12" strokeWidth="3.5" />
+          <path d="M60 140l22-34 -10-14 24-30M104 140l8-22 18-6" strokeWidth="2.5" opacity=".6" />
+        </>
+      )}
+      {category === 'event' && (
+        <>
+          {/* a cup and the confetti over it */}
+          <path d="M144 34h48v22a24 24 0 0 1-48 0z" strokeWidth="3.5" />
+          <path d="M144 40h-12a12 12 0 0 0 12 18M192 40h12a12 12 0 0 1-12 18M168 80v16M152 108h32l-4-12h-24z" strokeWidth="3.5" />
+          {[[96, 20, 0], [120, 8, 1], [214, 16, 2], [230, 60, 3], [104, 60, 4], [86, 100, 5]].map(([x, y, i]) => <rect key={i} className="rb-fall" style={{ animationDelay: `${i * 0.5}s` }} x={x} y={y} width="7" height="12" rx="2" strokeWidth="2.5" transform={`rotate(${i * 37} ${x} ${y})`} />)}
+        </>
+      )}
+      {category === 'other' && (
+        <>
+          {[[170, 60, 26], [214, 30, 12], [120, 100, 14]].map(([x, y, r], i) => <path key={i} className="rb-twinkle" style={{ animationDelay: `${i * 0.8}s` }} d={`M${x} ${y - r}C${x + 3} ${y - 4} ${x + 4} ${y - 3} ${x + r} ${y}C${x + 4} ${y + 3} ${x + 3} ${y + 4} ${x} ${y + r}C${x - 3} ${y + 4} ${x - 4} ${y + 3} ${x - r} ${y}C${x - 4} ${y - 3} ${x - 3} ${y - 4} ${x} ${y - r}z`} strokeWidth="3" />)}
+        </>
+      )}
+    </svg>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components/news"
+  cat > "$APP_DIR/core-frontend/src/components/news/ServerMention.tsx" << '__COREGSM_EOF__'
+import { createContext, useContext, type ReactNode } from 'react';
+import type { Server } from '../../api';
+import { GameAvatar } from '../../ui';
+import { useApiQuery } from '../../ui/query';
+import { serverIdOfLink } from './newsArt';
+
+/** on in the text of a news on the panel: a link to a server of the panel becomes a chip with its game and state */
+export const ServerChipsCtx = createContext(false);
+
+/**
+ * A server named in a news («[RU] Standard PvE» linked by {servers}): a chip with the picture of its game, its name and a dot of its
+ * state, a link to its page in the same tab. A link to a server this panel does not have stays a plain link.
+ */
+export function ServerMention({ href, children, plain }: { href: string; children: ReactNode; plain: ReactNode }) {
+  const on = useContext(ServerChipsCtx);
+  const id = on ? serverIdOfLink(href) : null;
+  // the list of servers is asked only where chips are on (the news text of the panel), not in the Discord preview
+  return id == null ? <>{plain}</> : <ServerChip id={id} plain={plain}>{children}</ServerChip>;
+}
+
+function ServerChip({ id, children, plain }: { id: number; children: ReactNode; plain: ReactNode }) {
+  const q = useApiQuery<Server[]>('/servers');
+  const s = q.data?.find((x) => x.id === id);
+  if (!s) return <>{plain}</>;
+  return (
+    <a className="nw-mention" href={`/servers/${s.id}`} title={s.online ? `${s.players}/${s.maxPlayers}` : undefined}>
+      <GameAvatar game={s.game} size={16} />
+      <span className="nw-mention-name">{children}</span>
+      <i className={s.online ? 'is-on' : 'is-off'} aria-hidden />
+    </a>
   );
 }
 __COREGSM_EOF__
@@ -138153,6 +138338,158 @@ export function icsText(o: { title: string; start: number; minutes: number; url:
   const esc = (x: string) => x.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
   const end = o.start + Math.max(15, o.minutes || 30) * 60_000;
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CoreGSM//News//RU', 'BEGIN:VEVENT', `UID:${o.start}-${esc(o.title).length}@coregsm`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(o.start)}`, `DTEND:${z(end)}`, `SUMMARY:${esc(o.title)}`, `DESCRIPTION:${esc(o.description ?? '')}`, `URL:${o.url}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components/news"
+  cat > "$APP_DIR/core-frontend/src/components/news/newsArt.test.ts" << '__COREGSM_EOF__'
+import { describe, expect, it } from 'vitest';
+import { mentionedServerIds, parseStart, serverIdOfLink, serverShots, spanText, whenFields, whenState } from './newsArt';
+
+describe('the servers of a news', () => {
+  it('finds the linked servers once, and the id of a link of the panel', () => {
+    const text = 'Сервера: [Standard](https://panel.example/servers/1), [Lite](https://panel.example/servers/4), [x](/servers/1)';
+    expect(mentionedServerIds(text)).toEqual([1, 4]);
+    expect(serverIdOfLink('https://panel.example/servers/4')).toBe(4);
+    expect(serverIdOfLink('https://panel.example/news/4')).toBeNull();
+  });
+  it('takes at most three pictures, the same one once', () => {
+    const servers = [{ id: 1, game: 'vrising' }, { id: 4, game: 'vrising' }, { id: 2, game: 'icarus', coverUrl: '/c/2.jpg' }];
+    expect(serverShots([1, 4, 2], servers, (s) => s.coverUrl ?? `/games/${s.game}.jpg`).map((s) => s.url)).toEqual(['/games/vrising.jpg', '/c/2.jpg']);
+  });
+});
+
+describe('when a planned thing starts', () => {
+  const sent = Date.UTC(2026, 10, 17, 18, 0); // 17.11, 21:00 in Moscow
+  it('a time with «завтра» in the text and «МСК»', () => {
+    expect(new Date(parseStart('В 09:00', sent, 'Завтра утром в 09:00 по МСК')!).toISOString()).toBe('2026-11-18T06:00:00.000Z');
+  });
+  it('a date with a time, not the date taken for a time', () => {
+    expect(new Date(parseStart('12.12 в 18:30 мск', sent)!).toISOString()).toBe('2026-12-12T15:30:00.000Z');
+    expect(parseStart('скоро', sent)).toBeNull();
+  });
+  it('soon, going on with the part done, over', () => {
+    const at = Date.UTC(2026, 10, 18, 6, 0);
+    expect(whenState(at, 15, at - 600_000).phase).toBe('soon');
+    const on = whenState(at, 15, at + 5 * 60_000);
+    expect([on.phase, spanText(on.left), Math.round(on.progress * 100)]).toEqual(['on', '10 мин', 33]);
+    expect(whenState(at, 15, at + 3_600_000).phase).toBe('done');
+    expect(spanText(3 * 3_600_000 + 600_000)).toBe('3 ч 10 мин');
+  });
+  it('finds the fields of the start and the length', () => {
+    expect(whenFields([{ name: '🕘 Начало', value: 'В 09:00' }, { name: '⏳ Длительность', value: '15 минут' }])).toEqual({ start: 'В 09:00', length: '15 минут' });
+  });
+});
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components/news"
+  cat > "$APP_DIR/core-frontend/src/components/news/newsArt.ts" << '__COREGSM_EOF__'
+/**
+ * The pure parts of the look of a news item (no React here, so they can be tested):
+ *  - which servers a news is about: the «affected» list and the links to /servers/<id> in its text ({servers} writes them);
+ *  - the pictures of those servers for the cover (instead of the drawn one), at most three and none twice;
+ *  - when a planned thing starts and how long it lasts («В 09:00», «завтра в 9:00 по МСК», «12.12 в 18:00», «15 минут»), and
+ *    where it is now: soon, going on (and how much is done), over.
+ */
+
+/** the ids of the servers linked in a text: «[name](https://panel/servers/3)» or «(/servers/3)» */
+export function mentionedServerIds(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/\]\((?:https?:\/\/[^)\s]*?)?\/servers\/(\d+)\/?\)/g)) {
+    const id = Number(m[1]);
+    if (Number.isInteger(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** the id of a server from a link of the panel, or null */
+export function serverIdOfLink(href: string): number | null {
+  const m = /^(?:https?:\/\/[^/]+)?\/servers\/(\d+)\/?(?:[?#].*)?$/.exec(href.trim());
+  return m ? Number(m[1]) : null;
+}
+
+export interface ShotServer { id: number; game: string; coverUrl?: string | null; name?: string }
+
+/** the pictures of the servers of a news (the affected first, then the linked), at most `max`, the same picture once */
+export function serverShots(ids: number[], servers: ShotServer[] | null | undefined, coverOf: (s: ShotServer) => string | null, max = 3): { id: number; url: string; name: string }[] {
+  const out: { id: number; url: string; name: string }[] = [];
+  for (const id of ids) {
+    const s = servers?.find((x) => x.id === id);
+    if (!s) continue;
+    const url = coverOf(s);
+    if (!url || out.some((o) => o.url === url)) continue;
+    out.push({ id, url, name: s.name ?? '' });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+// ---------- when ----------
+
+const MSK_OFFSET = 3 * 60; // Moscow keeps UTC+3 the whole year
+
+/**
+ * The moment a field like «Начало» means. The time (HH:MM) is needed; the day is a date «12.12» / «12.12.2026», «сегодня»,
+ * «завтра», «послезавтра», else the first such time after the news was sent. «МСК» / «MSK» in the field or the text: Moscow time,
+ * else the time of the reader. null when there is no time.
+ */
+export function parseStart(value: string, sentAt: number, context = '', tzOffsetMin = new Date(sentAt).getTimezoneOffset() * -1): number | null {
+  const v = value.toLowerCase();
+  // «18:30», else «в 18.30» (a bare «12.12» is a date, not a time)
+  const tm = /(\d{1,2}):(\d{2})/.exec(v) ?? /(?:в|at)\s*(\d{1,2})\.(\d{2})(?![.\d])/.exec(v);
+  if (!tm) return null;
+  const hh = Number(tm[1]), mm = Number(tm[2]);
+  if (hh > 23 || mm > 59) return null;
+  const msk = /мск|msk/i.test(value) || /мск|msk/i.test(context);
+  const offset = msk ? MSK_OFFSET : tzOffsetMin;
+  // the calendar day of the sending in the zone of the time
+  const local = new Date(sentAt + offset * 60_000);
+  let y = local.getUTCFullYear(), mo = local.getUTCMonth(), d = local.getUTCDate();
+  const date = /(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/.exec(v.replace(tm[0], ' '));
+  let fixed = false;
+  if (date) {
+    d = Number(date[1]); mo = Number(date[2]) - 1;
+    if (date[3]) y = Number(date[3].length === 2 ? `20${date[3]}` : date[3]);
+    fixed = true;
+  } else if (/послезавтра/.test(v) || (!/завтра|сегодня/.test(v) && /послезавтра/.test(context.toLowerCase()))) {
+    d += 2; fixed = true;
+  } else if (/завтра|tomorrow/.test(v) || (!/сегодня|today/.test(v) && /завтра|tomorrow/.test(context.toLowerCase()))) {
+    d += 1; fixed = true;
+  } else if (/сегодня|today/.test(v)) {
+    fixed = true;
+  }
+  let at = Date.UTC(y, mo, d, hh, mm) - offset * 60_000;
+  // only a time: the first such moment after the news
+  if (!fixed && at < sentAt) at += 86_400_000;
+  return at;
+}
+
+export type Phase = 'soon' | 'on' | 'done';
+export interface WhenState { phase: Phase; start: number; end: number | null; left: number; progress: number }
+
+/** where a planned thing is at `now`; without a length it is «on» for an hour after the start, then over */
+export function whenState(start: number, minutes: number, now: number): WhenState {
+  const end = minutes > 0 ? start + minutes * 60_000 : null;
+  if (now < start) return { phase: 'soon', start, end, left: start - now, progress: 0 };
+  const stop = end ?? start + 3_600_000;
+  if (now < stop) return { phase: 'on', start, end, left: end ? end - now : 0, progress: end ? (now - start) / (end - start) : 0 };
+  return { phase: 'done', start, end, left: 0, progress: 1 };
+}
+
+/** «3 ч 10 мин», «8 мин», «меньше минуты» (English with `en`) */
+export function spanText(ms: number, lang: 'ru' | 'en' = 'ru'): string {
+  const u = lang === 'en' ? { lt: 'less than a minute', m: 'min', h: 'h', d: 'd' } : { lt: 'меньше минуты', m: 'мин', h: 'ч', d: 'дн' };
+  const m = Math.ceil(ms / 60_000);
+  if (m < 1) return u.lt;
+  if (m < 60) return `${m} ${u.m}`;
+  const h = Math.floor(m / 60), r = m % 60;
+  if (h >= 48) return `${Math.round(h / 24)} ${u.d}`;
+  return r ? `${h} ${u.h} ${r} ${u.m}` : `${h} ${u.h}`;
+}
+
+/** the fields of a news that say when and how long («Начало», «Когда», «Время», «Длительность»…) */
+export function whenFields(fields: { name: string; value: string }[]): { start?: string; length?: string } {
+  const start = fields.find((f) => /начал|когда|время|старт|start|when|time/i.test(f.name) && !/длит|duration/i.test(f.name))?.value;
+  const length = fields.find((f) => /длит|продолж|duration|how long/i.test(f.name))?.value;
+  return { start, length };
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/news"
@@ -156889,6 +157226,10 @@ const en: Record<keyof typeof ru, string> = {
   'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
   'home.selectMany': "Select several servers",
   'srv.new.peekDate': "{title} · {date}",
+  'nw.when.soon': "Starts in {span}",
+  'nw.when.on': "Going on now · {span} left",
+  'nw.when.onOpen': "Has started",
+  'nw.when.done': "Over",
 };
 
 export default en;
@@ -162577,6 +162918,10 @@ const ru = {
   'dsk.fc.stable': "📈 Свободное место за последние дни не уменьшается.",
   'home.selectMany': "Выбрать несколько серверов",
   'srv.new.peekDate': "{title} · {date}",
+  'nw.when.soon': "Начнётся через {span}",
+  'nw.when.on': "Идёт сейчас · осталось {span}",
+  'nw.when.onOpen': "Уже началось",
+  'nw.when.done': "Завершено",
 };
 
 export default ru;
@@ -184832,6 +185177,85 @@ a.cm-time:hover { color: rgb(var(--link)); }
 
 /* the lead card: a headline of two lines is enough, the text under it says the rest */
 .nb.is-lead .nb-title { -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* ---------- the cover of a news about servers: their pictures side by side, cut on a slant, the title over a dark foot ---------- */
+.nw-shots { position: absolute; inset: 0; z-index: -2; overflow: hidden; background: #0e0c0b; }
+.nw-shots > i { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.nw-shots.n2 > i:nth-child(1) { clip-path: polygon(0 0, 58% 0, 46% 100%, 0 100%); }
+.nw-shots.n2 > i:nth-child(2) { clip-path: polygon(58.6% 0, 100% 0, 100% 100%, 46.6% 100%); }
+.nw-shots.n3 > i:nth-child(1) { clip-path: polygon(0 0, 40% 0, 30% 100%, 0 100%); }
+.nw-shots.n3 > i:nth-child(2) { clip-path: polygon(40.6% 0, 72% 0, 62% 100%, 30.6% 100%); }
+.nw-shots.n3 > i:nth-child(3) { clip-path: polygon(72.6% 0, 100% 0, 100% 100%, 62.6% 100%); }
+.nw-shots::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(8 8 10 / .05) 0%, rgb(8 8 10 / .35) 45%, rgb(8 8 10 / .86) 100%); }
+.has-shots { isolation: isolate; overflow: hidden; }
+.nb-banner.has-shots::before { display: none; }
+.nw-cover-bg.has-shots { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .nb:hover .nw-shots > i { transform: scale(1.04); }
+  .nw-shots > i { transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+}
+
+/* ---------- the drawn picture of a rubric: white lines over the colour of the rubric, on the right ---------- */
+.rb-wrap { position: absolute; inset: 0 0 0 auto; width: min(62%, 26rem); display: grid; align-items: center; color: #fff; opacity: .55; pointer-events: none; }
+.rb-art { width: 100%; height: 100%; }
+.nf-thumb .rb-wrap { width: 100%; opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .rb-spin { animation: rb-spin 18s linear infinite; }
+  .rb-spin-back { animation: rb-spin 12s linear infinite reverse; }
+  .rb-hand { animation: rb-spin 6s steps(12) infinite; }
+  .rb-wave { animation: rb-wave 2.4s ease-out infinite; }
+  .rb-float { animation: rb-float 4s ease-in-out infinite; }
+  .rb-flame { animation: rb-flame .5s ease-in-out infinite alternate; transform-origin: 130px 100px; }
+  .rb-twinkle { animation: rb-twinkle 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .rb-fall { animation: rb-fall 3.2s ease-in-out infinite; }
+  .rb-stripes { animation: rb-slide 3s linear infinite; }
+}
+html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-flame, .rb-twinkle, .rb-fall, .rb-stripes) { animation: none; }
+@keyframes rb-spin { to { transform: rotate(360deg); } }
+@keyframes rb-wave { 0% { opacity: 0; transform: translateX(-6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(8px); } }
+@keyframes rb-float { 50% { transform: translate(4px, -6px); } }
+@keyframes rb-flame { to { opacity: .4; transform: scale(.85); } }
+@keyframes rb-twinkle { 50% { opacity: .25; transform: scale(.7) rotate(20deg); } }
+@keyframes rb-fall { 0% { transform: translateY(-6px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(18px); opacity: 0; } }
+@keyframes rb-slide { to { transform: translateX(-22px); } }
+
+/* ---------- a server named in the text: a chip with its game and state, not an orange link lost in the words ---------- */
+.nw-mention { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 1px 0; padding: 1px 8px 1px 3px; border-radius: 999px; vertical-align: baseline;
+  background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); color: rgb(var(--ink)); font-weight: 650; font-size: .92em; line-height: 1.5; text-decoration: none; }
+.nw-mention:hover { box-shadow: inset 0 0 0 1px rgb(var(--brand) / .6); }
+.nw-mention .game-av, .nw-mention > :first-child { flex: none; border-radius: 5px; }
+.nw-mention-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-mention > i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.nw-mention > i.is-on { background: rgb(var(--ok)); }
+.nw-mention > i.is-off { background: rgb(var(--bad)); }
+
+/* ---------- when a planned thing starts and where it is now ---------- */
+.nw-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 .75rem; padding: .6rem .85rem; border-radius: 14px; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); font-size: .9375rem; }
+.nw-when b { font-weight: 750; }
+.nw-when-at { color: rgb(var(--mute)); font-weight: 600; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.nw-when.is-soon { box-shadow: inset 0 0 0 1px rgb(var(--brand) / .45); }
+.nw-when.is-on { background: color-mix(in srgb, rgb(var(--warn)) 12%, rgb(var(--card))); box-shadow: inset 0 0 0 1px rgb(var(--warn) / .5); }
+.nw-when.is-done { opacity: .75; }
+.nw-when-bar { flex: 1 0 100%; height: 6px; border-radius: 99px; background: rgb(var(--line)); overflow: hidden; }
+.nw-when-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, rgb(var(--warn)), rgb(var(--brand-2))); transition: width 1s linear; }
+
+/* ---------- «Новое»: a dot that breathes; a news reached by a link lights up for a moment ---------- */
+.nw-new > i { width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #fff; }
+@media (prefers-reduced-motion: no-preference) { .nw-new > i { animation: nw-breathe 1.6s ease-in-out infinite; } .nb.is-flash { animation: nw-flash 2.6s ease-out; } }
+@keyframes nw-breathe { 50% { opacity: .35; transform: scale(.7); } }
+@keyframes nw-flash { 0%, 30% { box-shadow: 0 0 0 3px rgb(var(--brand)), 0 0 40px -6px rgb(var(--brand) / .8); } 100% { box-shadow: var(--shadow-2); } }
+.nb.is-fresh { box-shadow: var(--shadow-2), inset 0 0 0 1px rgb(var(--brand) / .45); }
+
+/* ---------- the feed: the newest news large, the older ones as smaller cards two in a row ---------- */
+@media (min-width: 768px) {
+  .ne-list .nw-group, :root[data-ember='1'] .ne-list .nw-group { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+  .ne-list .nw-group > .ne-h, .ne-list .nw-group > .nb.is-lead, .ne-list .nw-group > .nb.is-pinned { grid-column: 1 / -1; }
+  /* a month with one news: it takes the whole row, not half of it */
+  .ne-list .nw-group > .nb:only-of-type { grid-column: 1 / -1; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-banner { min-height: 8.5rem; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-title { font-size: 1.25rem; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-text:not(.is-open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; max-height: none; }
+}
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/styles"
   cat > "$APP_DIR/core-frontend/src/styles/news.css" << '__COREGSM_EOF__'

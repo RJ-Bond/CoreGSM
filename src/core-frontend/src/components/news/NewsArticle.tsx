@@ -3,7 +3,7 @@ import { api, type NewsReaction, type PublicNews, type PublicNewsFull, type Serv
 import { t } from '../../i18n';
 import { ago, fmtDateTime, toast } from '../../ui';
 import { IconShare } from '../../icons';
-import { cardOf, newsWhen, NewsCover, Row } from './PublicFeed';
+import { cardOf, newsWhen, NewsCover, Row, WhenLine } from './PublicFeed';
 import { IconCopyLink } from './NewsIcons';
 import { Comments } from './Comments';
 import { extractHeadings, readingMinutes, wasEdited } from './newsLogic';
@@ -133,6 +133,7 @@ export function NewsArticle({
           </div>
         )}
         {c.countdownAt != null && c.category === 'maintenance' && <WorkPlaque at={c.countdownAt} title={c.title} fields={c.fields} newsId={item.id} preview={preview} />}
+        <WhenLine c={c} />
         <div className={headings.length >= 3 ? 'nw-split' : 'nw-plain'}>
         {headings.length >= 3 && (
           <nav className="nw-toc" aria-label={t('nw.toc')}>

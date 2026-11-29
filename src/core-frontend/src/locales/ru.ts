@@ -5346,6 +5346,10 @@ const ru = {
   'dsk.fc.stable': "📈 Свободное место за последние дни не уменьшается.",
   'home.selectMany': "Выбрать несколько серверов",
   'srv.new.peekDate': "{title} · {date}",
+  'nw.when.soon': "Начнётся через {span}",
+  'nw.when.on': "Идёт сейчас · осталось {span}",
+  'nw.when.onOpen': "Уже началось",
+  'nw.when.done': "Завершено",
 };
 
 export default ru;

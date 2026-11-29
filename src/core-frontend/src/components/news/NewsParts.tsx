@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ServerChipsCtx } from './ServerMention';
 import { api, type NewsAction, type NewsCategory, type NewsChange, type NewsReaction, type Server } from '../../api';
 import { t, useI18n } from '../../i18n';
 import { Burst, GameAvatar, StatusPill, UserAvatar, navigate, toast, usePoll } from '../../ui';
@@ -30,6 +31,7 @@ export const PANEL_THEME: DTheme = {
 export function NewsText({ text, fields, className = '' }: { text: string; fields?: { name: string; value: string }[]; className?: string }) {
   return (
     <ThemeCtx.Provider value={PANEL_THEME}>
+      <ServerChipsCtx.Provider value>
       <div className={`nw-prose ${className}`}>
         {text && <DiscordMd text={text} />}
         {fields && fields.length > 0 && (
@@ -43,6 +45,7 @@ export function NewsText({ text, fields, className = '' }: { text: string; field
           </dl>
         )}
       </div>
+      </ServerChipsCtx.Provider>
     </ThemeCtx.Provider>
   );
 }

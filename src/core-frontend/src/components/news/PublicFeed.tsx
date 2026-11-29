@@ -1,10 +1,15 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
 import { ago, fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
 import { useAuth } from '../../auth';
-import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine } from './NewsParts';
-import { CategoryIcon, IconCopyLink, IconEditPen } from './NewsIcons';
+import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine, useNow } from './NewsParts';
+import RubricArt from './RubricArt';
+import { mentionedServerIds, parseStart, serverShots, spanText, whenFields, whenState } from './newsArt';
+import { durationMinutes } from './model';
+import { coverUrlOf } from '../../cover';
+import { useApiQuery } from '../../ui/query';
+import { IconCopyLink, IconEditPen } from './NewsIcons';
 import {
   CATEGORY_HEX, categoryOf, defaultCoverBackground, galleryUrls, groupByMonth, isFresh, isGeneratedCover, isPinned, newsImage, plainExcerpt, readingMinutes,
 } from './newsLogic';
@@ -112,13 +117,65 @@ export const hasGeneratedCover = (c: Card, servers: Server[] | null | undefined)
 /** the colour a generated cover is drawn in: the rubric's */
 const genVars = (c: Card): CSSProperties => ({ ['--gen' as string]: CATEGORY_HEX[c.category] });
 
+/** the servers for the covers: the ones the page gave, else the list the panel keeps anyway (one request for all the cards) */
+function useServerList(servers: Server[] | null | undefined): Server[] | null {
+  const q = useApiQuery<Server[]>('/servers', { enabled: !servers });
+  return servers ?? q.data ?? null;
+}
+
+/** the pictures of the servers of a news side by side, cut on a slant (one, two or three) */
+function Shots({ shots }: { shots: { id: number; url: string; name: string }[] }) {
+  return (
+    <span className={`nw-shots n${shots.length}`} aria-hidden>
+      {shots.map((x) => <i key={x.id} style={{ backgroundImage: `url("${x.url}")` }} />)}
+    </span>
+  );
+}
+
+/**
+ * What the banner of a news shows when it has no picture of its own: the pictures of the servers it is about (the affected ones and
+ * the ones linked in the text), else a picture of its rubric drawn by the panel, else (a game is set) the game's cover.
+ */
+function useCover(c: Card, servers: Server[] | null | undefined, small = false): { cls: string; style: CSSProperties; art: ReactNode; gen: boolean } {
+  const list = useServerList(servers);
+  const shots = c.image ? [] : serverShots([...c.statusIds, ...mentionedServerIds(c.text)], list, (x) => coverUrlOf(x.coverUrl, x.game, small));
+  if (shots.length) return { cls: 'has-shots', style: {}, art: <Shots shots={shots} />, gen: false };
+  const gen = hasGeneratedCover(c, list);
+  if (gen) return { cls: 'nw-gen', style: genVars(c), art: <span className="rb-wrap"><RubricArt category={c.category} /></span>, gen: true };
+  return { cls: '', style: coverStyle(c, list, small), art: null, gen: false };
+}
+
+/**
+ * When a planned thing of a news starts and where it is now, from its fields («Начало», «Длительность») when no countdown was set:
+ * «⏳ через 3 ч 10 мин», «🔧 идёт · осталось 8 мин» with a bar of the part done, «✅ завершено».
+ */
+export function WhenLine({ c }: { c: Card }) {
+  const { lang } = useI18n();
+  const now = useNow();
+  const f = whenFields(c.fields);
+  const at = !c.countdownAt && f.start && c.at ? parseStart(f.start, c.at, c.text) : null;
+  if (at == null) return null;
+  const st = whenState(at, durationMinutes(f.length ?? ''), now);
+  const when = new Date(at).toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const till = st.end ? `–${new Date(st.end).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' })}` : '';
+  return (
+    <div className={`nw-when is-${st.phase}`} role="status">
+      <span className="nw-when-ico" aria-hidden>{st.phase === 'soon' ? '⏳' : st.phase === 'on' ? '🔧' : '✅'}</span>
+      <b>{st.phase === 'soon' ? t('nw.when.soon', { span: spanText(st.left, lang) }) : st.phase === 'on' ? (st.end ? t('nw.when.on', { span: spanText(st.left, lang) }) : t('nw.when.onOpen')) : t('nw.when.done')}</b>
+      <span className="nw-when-at">{when}{till}</span>
+      {st.phase === 'on' && st.end && <span className="nw-when-bar" aria-hidden><i style={{ width: `${Math.round(st.progress * 100)}%` }} /></span>}
+    </div>
+  );
+}
+
 /** big cover with the title over a bottom gradient; used by the feed hero and by the news page */
 export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDate = true }: { c: Card; servers: Server[] | null | undefined; as?: 'h1' | 'h2'; href?: string; tall?: boolean; withDate?: boolean }) {
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers);
+  const gen = cv.gen;
   return (
     <div className={`nw-cover ${tall ? 'is-tall' : ''} ${gen ? 'is-gen' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ...(gen ? genVars(c) : {}) }}>
-      <div className={`nw-cover-bg ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} style={gen ? undefined : coverStyle(c, servers)} aria-hidden>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={96} /></span>}
+      <div className={`nw-cover-bg ${cv.cls}`} data-v={gen ? c.id % 4 : undefined} style={gen ? undefined : cv.style} aria-hidden>
+        {cv.art}
       </div>
       <div className="nw-cover-shade" aria-hidden />
       <div className="nw-cover-in">
@@ -148,11 +205,11 @@ function monthFormatter(lang: 'ru' | 'en') {
  */
 export function NewsBanner({ c, children }: { c: Card; children?: ReactNode }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, null);
+  const cv = useCover(c, null);
   return (
     <article className="nb nb-compact" style={{ ['--nf-accent' as string]: c.accent }}>
-      <a className={`nb-banner ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, null)} aria-label={c.title}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={72} /></span>}
+      <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
+        {cv.art}
         <span className="nb-banner-in">
           <span className="nb-chips">
             <CategoryChip category={c.category} />
@@ -175,7 +232,17 @@ export function NewsBanner({ c, children }: { c: Card; children?: ReactNode }) {
  */
 function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] | null | undefined; lang: 'ru' | 'en'; seen: number | null; lead?: boolean }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers);
+  // came by a link to this news (/news#n-12): it is brought into view and lights up for a moment
+  const box = useRef<HTMLElement>(null);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.hash !== `#n-${c.id}`) return undefined;
+    box.current?.scrollIntoView({ block: 'center' });
+    setFlash(true);
+    const id = window.setTimeout(() => setFlash(false), 2600);
+    return () => window.clearTimeout(id);
+  }, [c.id]);
   const { me } = useAuth();
   const canEdit = me?.role === 'admin' || !!me?.perms?.includes('news');
   const minutes = readingMinutes(c.text);
@@ -190,14 +257,14 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
     try { await navigator.clipboard.writeText(`${window.location.origin}/n/${c.id}`); toast(t('nw.copied')); } catch { toast(t('nw.copyFail'), 'err'); }
   };
   return (
-    <article className={`nb ${c.pinned ? 'is-pinned' : ''} ${lead ? 'is-lead' : ''} ${read ? 'is-read' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
+    <article ref={box} id={`n-${c.id}`} className={`nb ${c.pinned ? 'is-pinned' : ''} ${lead ? 'is-lead' : ''} ${read ? 'is-read' : ''} ${fresh ? 'is-fresh' : ''} ${flash ? 'is-flash' : ''}`} style={{ ['--nf-accent' as string]: c.accent, ['--nw-cat' as string]: CATEGORY_HEX[c.category] }}>
       {/* the whole card is the link; the buttons and links inside the text stay clickable above it */}
       <a className="nb-stretch" href={href} tabIndex={-1} aria-label={c.title} />
-      <a className={`nb-banner ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, servers)} aria-label={c.title}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={96} /></span>}
+      <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
+        {cv.art}
         <span className="nb-banner-in">
           <span className="nb-chips">
-            {fresh && <span className="nw-new">{t('nw.new')}</span>}
+            {fresh && <span className="nw-new"><i aria-hidden />{t('nw.new')}</span>}
             {c.pinned && <PinChip />}
             <CategoryChip category={c.category} />
           </span>
@@ -206,6 +273,7 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
       </a>
       <div className="nb-body">
         {c.countdownAt != null && c.category === 'maintenance' && <WorkLine at={c.countdownAt} fields={c.fields} />}
+        <WhenLine c={c} />
         {(c.text || c.fields.length > 0) && <div className={`nb-text ${long ? 'is-long' : ''} ${open ? 'is-open' : ''}`}><NewsText text={c.text} fields={c.fields} /></div>}
         {long && <button type="button" className="nb-expand" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? t('nw.collapse') : t('nw.expand')}</button>}
         {c.countdownAt != null && c.category !== 'maintenance' && <Countdown at={c.countdownAt} label={c.countdownLabel} compact />}
@@ -232,13 +300,13 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
 
 export function Row({ c, servers }: { c: Card; servers: Server[] | null | undefined }) {
   const href = `/news/${c.id}`;
-  const gen = hasGeneratedCover(c, servers);
+  const cv = useCover(c, servers, true);
   const minutes = readingMinutes(c.text);
   const likes = c.reactions.reduce((a, r) => a + r.count, 0);
   return (
     <article className="nf-item nw-item" style={{ ['--nf-accent' as string]: c.accent }}>
-      <a className={`nf-thumb nw-thumb ${gen ? 'nw-gen' : ''}`} data-v={gen ? c.id % 4 : undefined} href={href} style={gen ? genVars(c) : coverStyle(c, servers, true)} aria-label={c.title} tabIndex={-1}>
-        {gen && <span className="nw-gen-ico"><CategoryIcon category={c.category} size={64} /></span>}
+      <a className={`nf-thumb nw-thumb ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title} tabIndex={-1}>
+        {cv.art}
       </a>
       <div className="nf-item-in">
         <div className="nw-chips">

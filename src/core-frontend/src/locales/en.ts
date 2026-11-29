@@ -5345,6 +5345,10 @@ const en: Record<keyof typeof ru, string> = {
   'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
   'home.selectMany': "Select several servers",
   'srv.new.peekDate': "{title} · {date}",
+  'nw.when.soon': "Starts in {span}",
+  'nw.when.on': "Going on now · {span} left",
+  'nw.when.onOpen': "Has started",
+  'nw.when.done': "Over",
 };
 
 export default en;

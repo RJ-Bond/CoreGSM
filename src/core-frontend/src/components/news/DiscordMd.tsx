@@ -1,6 +1,7 @@
 import { createContext, Fragment, useContext, useState, type ReactNode } from 'react';
 import { t, t as tr } from '../../i18n';
 import { toast } from '../../ui';
+import { ServerMention } from './ServerMention';
 
 /**
  * Discord markdown for the message preview, in Discord's own dark and light colours:
@@ -185,7 +186,9 @@ function InlineCode({ children }: { children: ReactNode }) {
 
 function Link({ href, children, wrap }: { href: string; children: ReactNode; wrap?: boolean }) {
   const th = useContext(ThemeCtx);
-  return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: th.link }} className={`hover:underline ${wrap ? 'break-all' : ''}`}>{children}</a>;
+  const plain = <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: th.link }} className={`hover:underline ${wrap ? 'break-all' : ''}`}>{children}</a>;
+  // a server of the panel named in a news is a chip (only where the news text turns them on: not in the Discord preview)
+  return /\/servers\/\d+\/?$/.test(href) ? <ServerMention href={href} plain={plain}>{children}</ServerMention> : plain;
 }
 
 // ---------- blocks ----------

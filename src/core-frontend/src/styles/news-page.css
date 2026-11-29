@@ -528,3 +528,82 @@ a.cm-time:hover { color: rgb(var(--link)); }
 
 /* the lead card: a headline of two lines is enough, the text under it says the rest */
 .nb.is-lead .nb-title { -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* ---------- the cover of a news about servers: their pictures side by side, cut on a slant, the title over a dark foot ---------- */
+.nw-shots { position: absolute; inset: 0; z-index: -2; overflow: hidden; background: #0e0c0b; }
+.nw-shots > i { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.nw-shots.n2 > i:nth-child(1) { clip-path: polygon(0 0, 58% 0, 46% 100%, 0 100%); }
+.nw-shots.n2 > i:nth-child(2) { clip-path: polygon(58.6% 0, 100% 0, 100% 100%, 46.6% 100%); }
+.nw-shots.n3 > i:nth-child(1) { clip-path: polygon(0 0, 40% 0, 30% 100%, 0 100%); }
+.nw-shots.n3 > i:nth-child(2) { clip-path: polygon(40.6% 0, 72% 0, 62% 100%, 30.6% 100%); }
+.nw-shots.n3 > i:nth-child(3) { clip-path: polygon(72.6% 0, 100% 0, 100% 100%, 62.6% 100%); }
+.nw-shots::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(8 8 10 / .05) 0%, rgb(8 8 10 / .35) 45%, rgb(8 8 10 / .86) 100%); }
+.has-shots { isolation: isolate; overflow: hidden; }
+.nb-banner.has-shots::before { display: none; }
+.nw-cover-bg.has-shots { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .nb:hover .nw-shots > i { transform: scale(1.04); }
+  .nw-shots > i { transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+}
+
+/* ---------- the drawn picture of a rubric: white lines over the colour of the rubric, on the right ---------- */
+.rb-wrap { position: absolute; inset: 0 0 0 auto; width: min(62%, 26rem); display: grid; align-items: center; color: #fff; opacity: .55; pointer-events: none; }
+.rb-art { width: 100%; height: 100%; }
+.nf-thumb .rb-wrap { width: 100%; opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .rb-spin { animation: rb-spin 18s linear infinite; }
+  .rb-spin-back { animation: rb-spin 12s linear infinite reverse; }
+  .rb-hand { animation: rb-spin 6s steps(12) infinite; }
+  .rb-wave { animation: rb-wave 2.4s ease-out infinite; }
+  .rb-float { animation: rb-float 4s ease-in-out infinite; }
+  .rb-flame { animation: rb-flame .5s ease-in-out infinite alternate; transform-origin: 130px 100px; }
+  .rb-twinkle { animation: rb-twinkle 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .rb-fall { animation: rb-fall 3.2s ease-in-out infinite; }
+  .rb-stripes { animation: rb-slide 3s linear infinite; }
+}
+html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-flame, .rb-twinkle, .rb-fall, .rb-stripes) { animation: none; }
+@keyframes rb-spin { to { transform: rotate(360deg); } }
+@keyframes rb-wave { 0% { opacity: 0; transform: translateX(-6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(8px); } }
+@keyframes rb-float { 50% { transform: translate(4px, -6px); } }
+@keyframes rb-flame { to { opacity: .4; transform: scale(.85); } }
+@keyframes rb-twinkle { 50% { opacity: .25; transform: scale(.7) rotate(20deg); } }
+@keyframes rb-fall { 0% { transform: translateY(-6px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(18px); opacity: 0; } }
+@keyframes rb-slide { to { transform: translateX(-22px); } }
+
+/* ---------- a server named in the text: a chip with its game and state, not an orange link lost in the words ---------- */
+.nw-mention { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 1px 0; padding: 1px 8px 1px 3px; border-radius: 999px; vertical-align: baseline;
+  background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); color: rgb(var(--ink)); font-weight: 650; font-size: .92em; line-height: 1.5; text-decoration: none; }
+.nw-mention:hover { box-shadow: inset 0 0 0 1px rgb(var(--brand) / .6); }
+.nw-mention .game-av, .nw-mention > :first-child { flex: none; border-radius: 5px; }
+.nw-mention-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-mention > i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.nw-mention > i.is-on { background: rgb(var(--ok)); }
+.nw-mention > i.is-off { background: rgb(var(--bad)); }
+
+/* ---------- when a planned thing starts and where it is now ---------- */
+.nw-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 .75rem; padding: .6rem .85rem; border-radius: 14px; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); font-size: .9375rem; }
+.nw-when b { font-weight: 750; }
+.nw-when-at { color: rgb(var(--mute)); font-weight: 600; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.nw-when.is-soon { box-shadow: inset 0 0 0 1px rgb(var(--brand) / .45); }
+.nw-when.is-on { background: color-mix(in srgb, rgb(var(--warn)) 12%, rgb(var(--card))); box-shadow: inset 0 0 0 1px rgb(var(--warn) / .5); }
+.nw-when.is-done { opacity: .75; }
+.nw-when-bar { flex: 1 0 100%; height: 6px; border-radius: 99px; background: rgb(var(--line)); overflow: hidden; }
+.nw-when-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, rgb(var(--warn)), rgb(var(--brand-2))); transition: width 1s linear; }
+
+/* ---------- «Новое»: a dot that breathes; a news reached by a link lights up for a moment ---------- */
+.nw-new > i { width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #fff; }
+@media (prefers-reduced-motion: no-preference) { .nw-new > i { animation: nw-breathe 1.6s ease-in-out infinite; } .nb.is-flash { animation: nw-flash 2.6s ease-out; } }
+@keyframes nw-breathe { 50% { opacity: .35; transform: scale(.7); } }
+@keyframes nw-flash { 0%, 30% { box-shadow: 0 0 0 3px rgb(var(--brand)), 0 0 40px -6px rgb(var(--brand) / .8); } 100% { box-shadow: var(--shadow-2); } }
+.nb.is-fresh { box-shadow: var(--shadow-2), inset 0 0 0 1px rgb(var(--brand) / .45); }
+
+/* ---------- the feed: the newest news large, the older ones as smaller cards two in a row ---------- */
+@media (min-width: 768px) {
+  .ne-list .nw-group, :root[data-ember='1'] .ne-list .nw-group { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+  .ne-list .nw-group > .ne-h, .ne-list .nw-group > .nb.is-lead, .ne-list .nw-group > .nb.is-pinned { grid-column: 1 / -1; }
+  /* a month with one news: it takes the whole row, not half of it */
+  .ne-list .nw-group > .nb:only-of-type { grid-column: 1 / -1; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-banner { min-height: 8.5rem; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-title { font-size: 1.25rem; }
+  .ne-list:not(.is-dense) .nw-group > .nb:not(.is-lead):not(.is-pinned) .nb-text:not(.is-open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; max-height: none; }
+}
