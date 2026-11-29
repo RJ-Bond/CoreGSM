@@ -12,6 +12,15 @@ import { playTime, playerFacts, type PlayerFacts } from './profileLogic';
 export const ProfileContext = createContext<(nick: string) => void>(() => undefined);
 export const useOpenProfile = () => useContext(ProfileContext);
 
+type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
+interface Conn { country: string; ping: number | null; leaves: number; timeouts: number; avgTimeouts: number; causes: Record<Verdict, number> }
+const VERDICTS: Verdict[] = ['save', 'freeze', 'net', 'ping_all', 'route', 'player_ping', 'player'];
+const SERVER_SIDE = new Set<Verdict>(['save', 'freeze', 'net', 'ping_all', 'route']);
+const flagOf = (code: string) => (/^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '');
+const countryName = (code: string): string => {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) ?? code; } catch { return code; }
+};
+
 interface Link { platformId: string; masked: string; nick: string; username: string; status: string; discord: boolean; linkedAt: number }
 
 const fmt = (ts: number) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -36,11 +45,14 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
   const [facts, setFacts] = useState<PlayerFacts | null>(null);
   const [link, setLink] = useState<Link | null | undefined>(undefined);
   const [log, setLog] = useState<ModEntry[]>([]);
+  const [conn, setConn] = useState<Conn | null>(null);
 
   useEffect(() => {
     let off = false;
     setFacts(null);
+    setConn(null);
     const q = encodeURIComponent(nick);
+    void api<Conn>(`/game-news/player-connection?player=${q}`).then((r) => { if (!off) setConn(r); }).catch(() => undefined);
     void Promise.all([
       api<{ items: ConnectionItem[] }>(`/game-news/connections?player=${q}&limit=300`).then((r) => r.items).catch(() => [] as ConnectionItem[]),
       api<{ bans: ModBan[]; log: ModEntry[] }>(`/game-news/moderation?player=${q}`).catch(() => ({ bans: [] as ModBan[], log: [] as ModEntry[] })),
@@ -71,6 +83,25 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
             <Fact icon={<IconUser size={18} />} label={t('gn.pf.last')} value={facts.lastSeen ? soon(facts.lastSeen) : '—'} hint={facts.lastSeen ? fmt(facts.lastSeen) : undefined} />
             <Fact icon={<IconShield size={18} />} label={t('gn.pf.mod')} value={t('gn.pf.modLine', { k: facts.kicks, w: facts.warns, b: facts.bans })} tone={facts.warns + facts.bans + facts.kicks > 0 ? 'warn' : 'soft'} />
           </div>
+          {conn && conn.leaves > 0 && (
+            <section className="space-y-2">
+              <h4 className="text-xs font-extrabold text-mute">{t('gn.pf.conn')}</h4>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <Fact icon={<span className="text-lg">{flagOf(conn.country) || '🌍'}</span>} label={t('gn.pf.country')} value={conn.country ? countryName(conn.country) : '—'} />
+                <Fact icon={<span className="text-lg">📶</span>} label={t('gn.pf.ping')} value={conn.ping != null ? t('gn.pf.pingV', { n: conn.ping }) : '—'} tone={conn.ping != null && conn.ping >= 150 ? 'warn' : 'soft'} />
+                <Fact icon={<span className="text-lg">⏱️</span>} label={t('gn.pf.drops')} value={t('gn.pf.dropsV', { n: conn.timeouts, m: conn.leaves })} hint={t('gn.pf.dropsAvg', { n: String(conn.avgTimeouts).replace('.', ',') })} tone={conn.timeouts >= 3 && conn.timeouts >= 3 * conn.avgTimeouts ? 'warn' : 'soft'} />
+              </div>
+              {conn.timeouts >= 3 && conn.timeouts >= 3 * conn.avgTimeouts && <p className="text-sm font-semibold text-warn">{t('gn.pf.dropsMore')}</p>}
+              {VERDICTS.some((v) => conn.causes[v] > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                  <span className="font-bold text-mute">{t('gn.pf.causes')}:</span>
+                  {VERDICTS.filter((v) => conn.causes[v] > 0).map((v) => (
+                    <span key={v} className={SERVER_SIDE.has(v) ? 'pill pill-warn' : 'pill pill-mute'}>{t(`gn.in.v.${v}` as 'gn.in.v.save')} · {conn.causes[v]}</span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {log.length > 0 && (
             <section>
               <h4 className="mb-1 text-xs font-extrabold text-mute">{t('gn.pf.history')}</h4>

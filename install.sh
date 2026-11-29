@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="776bf546fa15"
+COREGSM_BUILD="9da93e6bf8ca"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.90"
+COREGSM_VERSION="1.2.91"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -25945,6 +25945,8 @@ import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
 import { serverLabel } from './gameNewsVars.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
+import { causesOf } from './gameNewsInsights.js';
+import { causesLine, type Verdict } from './gameNewsInsightsLogic.js';
 
 const DAY = 86_400_000;
 /** timeouts this close to each other are one outage (several players at once) */
@@ -26112,7 +26114,7 @@ export function timeoutsByCountry(s: DayStats): string[] {
 }
 
 /** the text of the summary of one server; `week` = the timeouts and departures of the seven days before (for the comparison) */
-export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }): string {
+export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }, causes?: Record<Verdict, number>): string {
   const lines: string[] = [];
   lines.push(`👥 Заходов **${s.joins}** · игроков **${s.players}** · выходов **${s.leaves}**`);
   const from = whereFrom(s);
@@ -26130,6 +26132,9 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
     lines.push(s.bursts.length
       ? `💥 **Обрывы сразу у нескольких игроков: ${s.bursts.length}** (${s.bursts.map((n) => `${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`).join(', ')}) — похоже на сеть или паузу самого сервера`
       : '🟢 Обрывов сразу у нескольких игроков не было — таймауты одиночные');
+    // what the analysis of the outages says about each of them (the same verdicts as «Почему вылетают игроки» in the panel)
+    const why = causes ? causesLine(causes) : '';
+    if (why) lines.push(`🔍 **Причины:** ${why}`);
     if (s.repeat.length) lines.push(`🔁 **Чаще других:** ${s.repeat.map((p) => `${p.nick} ×${p.n}`).join(', ')}`);
     lines.push(...timeoutsByCountry(s));
   }
@@ -26162,6 +26167,11 @@ function notesOf(serverId: number, from: number, to: number): NoteRow[] {
   }
 }
 
+/** the verdicts of the outages of the day; nothing when the analysis fails (the summary goes anyway) */
+function safeCauses(id: number, from: number, to: number): Record<Verdict, number> | undefined {
+  try { return causesOf(id, from, to); } catch { return undefined; }
+}
+
 /** the summary of the local day `day` ("YYYY-MM-DD") for every server that had something; [server, text] */
 export function buildDaily(day: string, zone = tz()): { serverId: number; name: string; text: string; color: number }[] {
   const from = zonedTime(day, 0, zone);
@@ -26176,7 +26186,7 @@ export function buildDaily(day: string, zone = tz()): { serverId: number; name: 
     const first = before.length ? before[0].ts : from;
     const days = Math.min(7, Math.floor((from - first) / DAY));
     const prev = before.filter((r) => r.ts >= from - days * DAY && r.kind === 'leave');
-    out.push({ serverId: id, name: serverLabel(id), color: dailyColor(s), text: dailyText(s, { timeouts: prev.filter((r) => leaveSort(r) === 'timeout').length, leaves: prev.length, days }) });
+    out.push({ serverId: id, name: serverLabel(id), color: dailyColor(s), text: dailyText(s, { timeouts: prev.filter((r) => leaveSort(r) === 'timeout').length, leaves: prev.length, days }, safeCauses(id, from, to)) });
   }
   return out;
 }
@@ -26227,7 +26237,7 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow } from './gameNewsInsightsLogic.js';
+import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
 
@@ -26248,17 +26258,29 @@ const serverOf = (q: unknown): number => {
   return Number.isInteger(n) && n > 0 ? n : 0;
 };
 
-export function outagesReport(serverId: number, hours: number, now = Date.now()) {
-  const from = now - hours * H;
-  const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? ORDER BY ts").all(serverId, from) as TimeoutRow[];
+/** what is kept about a server between `from` and `to`: its timeouts, the notes of the plugin around them and its points */
+function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[] } {
+  const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? AND ts < ? ORDER BY ts").all(serverId, from, to) as TimeoutRow[];
   let notes: NoteRow[] = [];
   try {
-    notes = db.prepare("SELECT ts, kind, text FROM game_plugin_log WHERE server_id = ? AND ts >= ? AND kind IN ('freeze', 'save', 'net', 'ping', 'mass') ORDER BY ts").all(serverId, from - 5 * 60_000) as NoteRow[];
+    notes = db.prepare("SELECT ts, kind, text FROM game_plugin_log WHERE server_id = ? AND ts >= ? AND ts < ? AND kind IN ('freeze', 'save', 'net', 'ping', 'mass') ORDER BY ts").all(serverId, from - 5 * 60_000, to + 60_000) as NoteRow[];
   } catch { /* an older panel without the journal of the plugin */ }
   let metrics: MetricRow[] = [];
   try {
-    metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? ORDER BY ts').all(serverId, from) as MetricRow[];
+    metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to + 6 * 60_000) as MetricRow[];
   } catch { /* no points */ }
+  return { timeouts, notes, metrics };
+}
+
+/** the verdicts of the outages of a server in a period (the daily summary) */
+export function causesOf(serverId: number, from: number, to: number): Record<Verdict, number> {
+  const s = sourcesOf(serverId, from, to);
+  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics));
+}
+
+export function outagesReport(serverId: number, hours: number, now = Date.now()) {
+  const from = now - hours * H;
+  const { timeouts, notes, metrics } = sourcesOf(serverId, from, now + 1);
   const list = outagesOf(timeouts, notes, metrics);
   // a lane of the timeline: one mark per note; the players of the plugin, at most 300 points
   const step = Math.max(1, Math.ceil(metrics.length / 300));
@@ -26337,6 +26359,34 @@ export function checkDroppers(serverId: number, now = Date.now()): string[] {
   return told;
 }
 
+/**
+ * The connection of one player over 7 days (the card of the player): his country and usual ping, his timeouts against an average player
+ * of the same servers, and the verdicts of the outages he was in.
+ */
+export function playerReport(nick: string, now = Date.now()) {
+  const from = now - 7 * DAY;
+  const mine = db.prepare("SELECT server_id, ts, kind, platform_id, reason, ping, country FROM game_connections WHERE ulower(nick) = ulower(?) AND ts >= ? ORDER BY ts").all(nick, from) as
+    { server_id: number; ts: number; kind: string; platform_id: string; reason: string; ping: string; country: string }[];
+  const leaves = mine.filter((r) => r.kind === 'leave');
+  const timeouts = leaves.filter((r) => /^timeout/i.test(r.reason));
+  const servers = [...new Set(mine.map((r) => r.server_id))];
+  // an average player of the same servers: timeouts per player who left at least once
+  let avg = 0;
+  if (servers.length) {
+    const r = db.prepare(`SELECT COUNT(DISTINCT platform_id) AS p, SUM(CASE WHEN reason LIKE 'Timeout%' THEN 1 ELSE 0 END) AS t FROM game_connections WHERE kind = 'leave' AND ts >= ? AND server_id IN (${servers.map(() => '?').join(',')})`).get(from, ...servers) as { p: number; t: number | null };
+    avg = r.p > 0 ? Math.round(((r.t ?? 0) / r.p) * 10) / 10 : 0;
+  }
+  const causes = verdictCounts([]);
+  for (const sid of servers) {
+    const s = sourcesOf(sid, from, now + 1);
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics)) {
+      if (timeouts.some((t) => t.server_id === sid && t.ts >= o.from && t.ts <= o.to)) causes[o.verdict]++;
+    }
+  }
+  const country = [...mine].reverse().find((r) => r.country)?.country ?? '';
+  return { country, ping: usualPing(leaves.map((r) => r.ping)), leaves: leaves.length, timeouts: timeouts.length, avgTimeouts: avg, causes };
+}
+
 export function registerGameNewsInsights({ app, admin }: { app: Express; admin: RequestHandler }): void {
   app.get('/api/game-news/outages', admin, (req, res) => {
     const server = serverOf(req.query.server);
@@ -26348,6 +26398,11 @@ export function registerGameNewsInsights({ app, admin }: { app: Express; admin: 
     const server = serverOf(req.query.server);
     if (!server) return res.status(400).json({ error: 'Проверьте поля' });
     res.json(memoryReport(server));
+  });
+  app.get('/api/game-news/player-connection', admin, (req, res) => {
+    const nick = String(req.query.player ?? '').trim().slice(0, 100);
+    if (!nick) return res.status(400).json({ error: 'Проверьте поля' });
+    res.json(playerReport(nick));
   });
   app.get('/api/game-news/newcomers', admin, (req, res) => {
     const server = serverOf(req.query.server);
@@ -26590,6 +26645,32 @@ export function droppers(leaves: { ts: number; platform_id: string; nick: string
   const all = [...per.values()];
   const avg = all.reduce((n, p) => n + p.timeouts, 0) / Math.max(1, all.length);
   return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts).map(({ leaves: _l, ...p }) => p);
+}
+
+// ---------- words ----------
+
+/** the verdicts in short words with an emoji, most «server» first (the daily summary of Discord) */
+export const VERDICT_WORDS: [Verdict, string][] = [
+  ['save', '💾 замирание при сохранении'],
+  ['freeze', '🧊 замирание сервера'],
+  ['net', '🌐 сеть сервера'],
+  ['ping_all', '📶 пинг вырос у всех'],
+  ['route', '📡 сеть хостера'],
+  ['player_ping', '📉 связь игрока ухудшилась'],
+  ['player', '👤 одиночный обрыв'],
+];
+
+/** «💾 замирание при сохранении 1 · 👤 одиночный обрыв 6»; '' when there were none */
+export function causesLine(c: Record<Verdict, number>): string {
+  return VERDICT_WORDS.filter(([v]) => c[v] > 0).map(([v, w]) => `${w} ${c[v]}`).join(' · ');
+}
+
+/** the usual ping of a player from the notes of his departures («обычно 48 мс, …»): the median, or null */
+export function usualPing(pings: string[]): number | null {
+  const ms = pings.map((p) => /обычно (\d+)/.exec(p)?.[1]).filter((x): x is string => !!x).map(Number).sort((a, b) => a - b);
+  if (ms.length === 0) return null;
+  const m = ms.length >> 1;
+  return ms.length % 2 ? ms[m] : Math.round((ms[m - 1] + ms[m]) / 2);
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-backend/src/gamenews"
@@ -156484,6 +156565,15 @@ const en: Record<keyof typeof ru, string> = {
   'gn.jn.steam.vacTimeout': "Steam did not check the player in time (on the side of Steam) — usually passes by itself.",
   'gn.jn.steam.reused': "The game reconnected with an old Steam ticket — happens after a crash; the next join usually works.",
   'gn.jn.steam.invalid': "Steam rejected the ticket of the player: restarting Steam and the game on his side usually helps.",
+  'gn.pf.conn': "Connection over 7 days",
+  'gn.pf.country': "Country",
+  'gn.pf.ping': "Usual ping",
+  'gn.pf.pingV': "{n} ms",
+  'gn.pf.drops': "Drops (timeout)",
+  'gn.pf.dropsV': "{n} of {m} departures",
+  'gn.pf.dropsAvg': "{n} for an average player",
+  'gn.pf.dropsMore': "Far more drops than the others: most likely the internet or the route of the player himself.",
+  'gn.pf.causes': "Causes of the drops",
 };
 
 export default en;
@@ -162154,6 +162244,15 @@ const ru = {
   'gn.jn.steam.vacTimeout': "Steam не успел проверить игрока (сбой на стороне Steam) — обычно проходит само.",
   'gn.jn.steam.reused': "Игра переподключилась со старым билетом Steam — бывает после вылета; следующий вход обычно проходит.",
   'gn.jn.steam.invalid': "Steam отклонил билет игрока: перезапуск Steam и игры у игрока обычно помогает.",
+  'gn.pf.conn': "Связь за 7 дней",
+  'gn.pf.country': "Страна",
+  'gn.pf.ping': "Обычный пинг",
+  'gn.pf.pingV': "{n} мс",
+  'gn.pf.drops': "Обрывы (таймаут)",
+  'gn.pf.dropsV': "{n} из {m} выходов",
+  'gn.pf.dropsAvg': "у среднего игрока {n}",
+  'gn.pf.dropsMore': "Обрывов заметно больше, чем у остальных: скорее всего, дело в интернете или маршруте самого игрока.",
+  'gn.pf.causes': "Причины обрывов",
 };
 
 export default ru;
@@ -169983,6 +170082,15 @@ import { playTime, playerFacts, type PlayerFacts } from './profileLogic';
 export const ProfileContext = createContext<(nick: string) => void>(() => undefined);
 export const useOpenProfile = () => useContext(ProfileContext);
 
+type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
+interface Conn { country: string; ping: number | null; leaves: number; timeouts: number; avgTimeouts: number; causes: Record<Verdict, number> }
+const VERDICTS: Verdict[] = ['save', 'freeze', 'net', 'ping_all', 'route', 'player_ping', 'player'];
+const SERVER_SIDE = new Set<Verdict>(['save', 'freeze', 'net', 'ping_all', 'route']);
+const flagOf = (code: string) => (/^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '');
+const countryName = (code: string): string => {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) ?? code; } catch { return code; }
+};
+
 interface Link { platformId: string; masked: string; nick: string; username: string; status: string; discord: boolean; linkedAt: number }
 
 const fmt = (ts: number) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -170007,11 +170115,14 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
   const [facts, setFacts] = useState<PlayerFacts | null>(null);
   const [link, setLink] = useState<Link | null | undefined>(undefined);
   const [log, setLog] = useState<ModEntry[]>([]);
+  const [conn, setConn] = useState<Conn | null>(null);
 
   useEffect(() => {
     let off = false;
     setFacts(null);
+    setConn(null);
     const q = encodeURIComponent(nick);
+    void api<Conn>(`/game-news/player-connection?player=${q}`).then((r) => { if (!off) setConn(r); }).catch(() => undefined);
     void Promise.all([
       api<{ items: ConnectionItem[] }>(`/game-news/connections?player=${q}&limit=300`).then((r) => r.items).catch(() => [] as ConnectionItem[]),
       api<{ bans: ModBan[]; log: ModEntry[] }>(`/game-news/moderation?player=${q}`).catch(() => ({ bans: [] as ModBan[], log: [] as ModEntry[] })),
@@ -170042,6 +170153,25 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
             <Fact icon={<IconUser size={18} />} label={t('gn.pf.last')} value={facts.lastSeen ? soon(facts.lastSeen) : '—'} hint={facts.lastSeen ? fmt(facts.lastSeen) : undefined} />
             <Fact icon={<IconShield size={18} />} label={t('gn.pf.mod')} value={t('gn.pf.modLine', { k: facts.kicks, w: facts.warns, b: facts.bans })} tone={facts.warns + facts.bans + facts.kicks > 0 ? 'warn' : 'soft'} />
           </div>
+          {conn && conn.leaves > 0 && (
+            <section className="space-y-2">
+              <h4 className="text-xs font-extrabold text-mute">{t('gn.pf.conn')}</h4>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <Fact icon={<span className="text-lg">{flagOf(conn.country) || '🌍'}</span>} label={t('gn.pf.country')} value={conn.country ? countryName(conn.country) : '—'} />
+                <Fact icon={<span className="text-lg">📶</span>} label={t('gn.pf.ping')} value={conn.ping != null ? t('gn.pf.pingV', { n: conn.ping }) : '—'} tone={conn.ping != null && conn.ping >= 150 ? 'warn' : 'soft'} />
+                <Fact icon={<span className="text-lg">⏱️</span>} label={t('gn.pf.drops')} value={t('gn.pf.dropsV', { n: conn.timeouts, m: conn.leaves })} hint={t('gn.pf.dropsAvg', { n: String(conn.avgTimeouts).replace('.', ',') })} tone={conn.timeouts >= 3 && conn.timeouts >= 3 * conn.avgTimeouts ? 'warn' : 'soft'} />
+              </div>
+              {conn.timeouts >= 3 && conn.timeouts >= 3 * conn.avgTimeouts && <p className="text-sm font-semibold text-warn">{t('gn.pf.dropsMore')}</p>}
+              {VERDICTS.some((v) => conn.causes[v] > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                  <span className="font-bold text-mute">{t('gn.pf.causes')}:</span>
+                  {VERDICTS.filter((v) => conn.causes[v] > 0).map((v) => (
+                    <span key={v} className={SERVER_SIDE.has(v) ? 'pill pill-warn' : 'pill pill-mute'}>{t(`gn.in.v.${v}` as 'gn.in.v.save')} · {conn.causes[v]}</span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {log.length > 0 && (
             <section>
               <h4 className="mb-1 text-xs font-extrabold text-mute">{t('gn.pf.history')}</h4>

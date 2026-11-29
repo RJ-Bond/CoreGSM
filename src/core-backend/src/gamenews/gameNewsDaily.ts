@@ -12,6 +12,8 @@ import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
 import { serverLabel } from './gameNewsVars.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
+import { causesOf } from './gameNewsInsights.js';
+import { causesLine, type Verdict } from './gameNewsInsightsLogic.js';
 
 const DAY = 86_400_000;
 /** timeouts this close to each other are one outage (several players at once) */
@@ -179,7 +181,7 @@ export function timeoutsByCountry(s: DayStats): string[] {
 }
 
 /** the text of the summary of one server; `week` = the timeouts and departures of the seven days before (for the comparison) */
-export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }): string {
+export function dailyText(s: DayStats, week: { timeouts: number; leaves: number; days: number }, causes?: Record<Verdict, number>): string {
   const lines: string[] = [];
   lines.push(`👥 Заходов **${s.joins}** · игроков **${s.players}** · выходов **${s.leaves}**`);
   const from = whereFrom(s);
@@ -197,6 +199,9 @@ export function dailyText(s: DayStats, week: { timeouts: number; leaves: number;
     lines.push(s.bursts.length
       ? `💥 **Обрывы сразу у нескольких игроков: ${s.bursts.length}** (${s.bursts.map((n) => `${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`).join(', ')}) — похоже на сеть или паузу самого сервера`
       : '🟢 Обрывов сразу у нескольких игроков не было — таймауты одиночные');
+    // what the analysis of the outages says about each of them (the same verdicts as «Почему вылетают игроки» in the panel)
+    const why = causes ? causesLine(causes) : '';
+    if (why) lines.push(`🔍 **Причины:** ${why}`);
     if (s.repeat.length) lines.push(`🔁 **Чаще других:** ${s.repeat.map((p) => `${p.nick} ×${p.n}`).join(', ')}`);
     lines.push(...timeoutsByCountry(s));
   }
@@ -229,6 +234,11 @@ function notesOf(serverId: number, from: number, to: number): NoteRow[] {
   }
 }
 
+/** the verdicts of the outages of the day; nothing when the analysis fails (the summary goes anyway) */
+function safeCauses(id: number, from: number, to: number): Record<Verdict, number> | undefined {
+  try { return causesOf(id, from, to); } catch { return undefined; }
+}
+
 /** the summary of the local day `day` ("YYYY-MM-DD") for every server that had something; [server, text] */
 export function buildDaily(day: string, zone = tz()): { serverId: number; name: string; text: string; color: number }[] {
   const from = zonedTime(day, 0, zone);
@@ -243,7 +253,7 @@ export function buildDaily(day: string, zone = tz()): { serverId: number; name: 
     const first = before.length ? before[0].ts : from;
     const days = Math.min(7, Math.floor((from - first) / DAY));
     const prev = before.filter((r) => r.ts >= from - days * DAY && r.kind === 'leave');
-    out.push({ serverId: id, name: serverLabel(id), color: dailyColor(s), text: dailyText(s, { timeouts: prev.filter((r) => leaveSort(r) === 'timeout').length, leaves: prev.length, days }) });
+    out.push({ serverId: id, name: serverLabel(id), color: dailyColor(s), text: dailyText(s, { timeouts: prev.filter((r) => leaveSort(r) === 'timeout').length, leaves: prev.length, days }, safeCauses(id, from, to)) });
   }
   return out;
 }

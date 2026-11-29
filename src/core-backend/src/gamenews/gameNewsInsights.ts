@@ -12,7 +12,7 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow } from './gameNewsInsightsLogic.js';
+import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
 
@@ -33,17 +33,29 @@ const serverOf = (q: unknown): number => {
   return Number.isInteger(n) && n > 0 ? n : 0;
 };
 
-export function outagesReport(serverId: number, hours: number, now = Date.now()) {
-  const from = now - hours * H;
-  const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? ORDER BY ts").all(serverId, from) as TimeoutRow[];
+/** what is kept about a server between `from` and `to`: its timeouts, the notes of the plugin around them and its points */
+function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[] } {
+  const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? AND ts < ? ORDER BY ts").all(serverId, from, to) as TimeoutRow[];
   let notes: NoteRow[] = [];
   try {
-    notes = db.prepare("SELECT ts, kind, text FROM game_plugin_log WHERE server_id = ? AND ts >= ? AND kind IN ('freeze', 'save', 'net', 'ping', 'mass') ORDER BY ts").all(serverId, from - 5 * 60_000) as NoteRow[];
+    notes = db.prepare("SELECT ts, kind, text FROM game_plugin_log WHERE server_id = ? AND ts >= ? AND ts < ? AND kind IN ('freeze', 'save', 'net', 'ping', 'mass') ORDER BY ts").all(serverId, from - 5 * 60_000, to + 60_000) as NoteRow[];
   } catch { /* an older panel without the journal of the plugin */ }
   let metrics: MetricRow[] = [];
   try {
-    metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? ORDER BY ts').all(serverId, from) as MetricRow[];
+    metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to + 6 * 60_000) as MetricRow[];
   } catch { /* no points */ }
+  return { timeouts, notes, metrics };
+}
+
+/** the verdicts of the outages of a server in a period (the daily summary) */
+export function causesOf(serverId: number, from: number, to: number): Record<Verdict, number> {
+  const s = sourcesOf(serverId, from, to);
+  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics));
+}
+
+export function outagesReport(serverId: number, hours: number, now = Date.now()) {
+  const from = now - hours * H;
+  const { timeouts, notes, metrics } = sourcesOf(serverId, from, now + 1);
   const list = outagesOf(timeouts, notes, metrics);
   // a lane of the timeline: one mark per note; the players of the plugin, at most 300 points
   const step = Math.max(1, Math.ceil(metrics.length / 300));
@@ -122,6 +134,34 @@ export function checkDroppers(serverId: number, now = Date.now()): string[] {
   return told;
 }
 
+/**
+ * The connection of one player over 7 days (the card of the player): his country and usual ping, his timeouts against an average player
+ * of the same servers, and the verdicts of the outages he was in.
+ */
+export function playerReport(nick: string, now = Date.now()) {
+  const from = now - 7 * DAY;
+  const mine = db.prepare("SELECT server_id, ts, kind, platform_id, reason, ping, country FROM game_connections WHERE ulower(nick) = ulower(?) AND ts >= ? ORDER BY ts").all(nick, from) as
+    { server_id: number; ts: number; kind: string; platform_id: string; reason: string; ping: string; country: string }[];
+  const leaves = mine.filter((r) => r.kind === 'leave');
+  const timeouts = leaves.filter((r) => /^timeout/i.test(r.reason));
+  const servers = [...new Set(mine.map((r) => r.server_id))];
+  // an average player of the same servers: timeouts per player who left at least once
+  let avg = 0;
+  if (servers.length) {
+    const r = db.prepare(`SELECT COUNT(DISTINCT platform_id) AS p, SUM(CASE WHEN reason LIKE 'Timeout%' THEN 1 ELSE 0 END) AS t FROM game_connections WHERE kind = 'leave' AND ts >= ? AND server_id IN (${servers.map(() => '?').join(',')})`).get(from, ...servers) as { p: number; t: number | null };
+    avg = r.p > 0 ? Math.round(((r.t ?? 0) / r.p) * 10) / 10 : 0;
+  }
+  const causes = verdictCounts([]);
+  for (const sid of servers) {
+    const s = sourcesOf(sid, from, now + 1);
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics)) {
+      if (timeouts.some((t) => t.server_id === sid && t.ts >= o.from && t.ts <= o.to)) causes[o.verdict]++;
+    }
+  }
+  const country = [...mine].reverse().find((r) => r.country)?.country ?? '';
+  return { country, ping: usualPing(leaves.map((r) => r.ping)), leaves: leaves.length, timeouts: timeouts.length, avgTimeouts: avg, causes };
+}
+
 export function registerGameNewsInsights({ app, admin }: { app: Express; admin: RequestHandler }): void {
   app.get('/api/game-news/outages', admin, (req, res) => {
     const server = serverOf(req.query.server);
@@ -133,6 +173,11 @@ export function registerGameNewsInsights({ app, admin }: { app: Express; admin: 
     const server = serverOf(req.query.server);
     if (!server) return res.status(400).json({ error: 'Проверьте поля' });
     res.json(memoryReport(server));
+  });
+  app.get('/api/game-news/player-connection', admin, (req, res) => {
+    const nick = String(req.query.player ?? '').trim().slice(0, 100);
+    if (!nick) return res.status(400).json({ error: 'Проверьте поля' });
+    res.json(playerReport(nick));
   });
   app.get('/api/game-news/newcomers', admin, (req, res) => {
     const server = serverOf(req.query.server);

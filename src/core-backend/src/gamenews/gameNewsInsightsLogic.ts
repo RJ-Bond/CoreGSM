@@ -231,3 +231,29 @@ export function droppers(leaves: { ts: number; platform_id: string; nick: string
   const avg = all.reduce((n, p) => n + p.timeouts, 0) / Math.max(1, all.length);
   return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts).map(({ leaves: _l, ...p }) => p);
 }
+
+// ---------- words ----------
+
+/** the verdicts in short words with an emoji, most «server» first (the daily summary of Discord) */
+export const VERDICT_WORDS: [Verdict, string][] = [
+  ['save', '💾 замирание при сохранении'],
+  ['freeze', '🧊 замирание сервера'],
+  ['net', '🌐 сеть сервера'],
+  ['ping_all', '📶 пинг вырос у всех'],
+  ['route', '📡 сеть хостера'],
+  ['player_ping', '📉 связь игрока ухудшилась'],
+  ['player', '👤 одиночный обрыв'],
+];
+
+/** «💾 замирание при сохранении 1 · 👤 одиночный обрыв 6»; '' when there were none */
+export function causesLine(c: Record<Verdict, number>): string {
+  return VERDICT_WORDS.filter(([v]) => c[v] > 0).map(([v, w]) => `${w} ${c[v]}`).join(' · ');
+}
+
+/** the usual ping of a player from the notes of his departures («обычно 48 мс, …»): the median, or null */
+export function usualPing(pings: string[]): number | null {
+  const ms = pings.map((p) => /обычно (\d+)/.exec(p)?.[1]).filter((x): x is string => !!x).map(Number).sort((a, b) => a - b);
+  if (ms.length === 0) return null;
+  const m = ms.length >> 1;
+  return ms.length % 2 ? ms[m] : Math.round((ms[m - 1] + ms[m]) / 2);
+}

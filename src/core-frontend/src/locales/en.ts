@@ -5327,6 +5327,15 @@ const en: Record<keyof typeof ru, string> = {
   'gn.jn.steam.vacTimeout': "Steam did not check the player in time (on the side of Steam) — usually passes by itself.",
   'gn.jn.steam.reused': "The game reconnected with an old Steam ticket — happens after a crash; the next join usually works.",
   'gn.jn.steam.invalid': "Steam rejected the ticket of the player: restarting Steam and the game on his side usually helps.",
+  'gn.pf.conn': "Connection over 7 days",
+  'gn.pf.country': "Country",
+  'gn.pf.ping': "Usual ping",
+  'gn.pf.pingV': "{n} ms",
+  'gn.pf.drops': "Drops (timeout)",
+  'gn.pf.dropsV': "{n} of {m} departures",
+  'gn.pf.dropsAvg': "{n} for an average player",
+  'gn.pf.dropsMore': "Far more drops than the others: most likely the internet or the route of the player himself.",
+  'gn.pf.causes': "Causes of the drops",
 };
 
 export default en;

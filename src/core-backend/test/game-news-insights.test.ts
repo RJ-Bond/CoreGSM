@@ -71,3 +71,17 @@ describe('a player who drops often', () => {
     assert.deepEqual(L.droppers(all, T), []);
   });
 });
+
+describe('the words of the causes and the usual ping', () => {
+  it('only the causes that were, the server ones first', () => {
+    const c = L.verdictCounts([]);
+    assert.equal(L.causesLine(c), '');
+    c.player = 6; c.save = 1;
+    assert.equal(L.causesLine(c), '💾 замирание при сохранении 1 · 👤 одиночный обрыв 6');
+  });
+  it('the median of «обычно … мс»', () => {
+    assert.equal(L.usualPing(['обычно 48 мс, за 10 с до выхода 51 мс', 'обычно 60 мс', '', 'обычно 52 мс']), 52);
+    assert.equal(L.usualPing(['обычно 40 мс', 'обычно 50 мс']), 45);
+    assert.equal(L.usualPing(['']), null);
+  });
+});

@@ -53,6 +53,9 @@ describe('the numbers of a day', () => {
     assert.match(text, /Amo ×2/);
     assert.match(text, /в среднем 1,0 таймаута в день \(10% выходов\)/);
     assert.match(text, /обрывов сети сервера 1, пауз процесса\/ВМ 1, замираний 1/);
+    const causes = { save: 1, freeze: 0, net: 0, ping_all: 0, route: 0, player_ping: 0, player: 1 };
+    assert.match(D.dailyText(s, { timeouts: 7, leaves: 70, days: 7 }, causes), /🔍 \*\*Причины:\*\* 💾 замирание при сохранении 1 · 👤 одиночный обрыв 1/);
+    assert.doesNotMatch(text, /Причины:/, 'no line without the analysis');
   });
   it('single timeouts far apart are not an outage of several', () => {
     const s = D.summarize([row(DAY0, 'leave', '1', 'a', 'Timeout'), row(DAY0 + 60_000, 'leave', '2', 'b', 'Timeout'), row(DAY0 + 120_000, 'leave', '3', 'c', 'Timeout')], [], ZONE);
