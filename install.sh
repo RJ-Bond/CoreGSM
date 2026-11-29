@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="68f4dfaf34e0"
+COREGSM_BUILD="195aaf4f8158"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.86"
+COREGSM_VERSION="1.2.87"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -25719,6 +25719,7 @@ import { commandState, queueCommand } from './gameNewsModLog.js';
 import { writeScoped } from './gameNewsScope.js';
 import { serverLabel } from './gameNewsVars.js';
 import { lookupCountries, playerCountry } from './gameNewsPlayerGeo.js';
+import { checkDroppers, registerGameNewsInsights } from './gameNewsInsights.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS game_connections (
@@ -25771,6 +25772,8 @@ export function saveConnections(serverId: number, events: ConnectionEvent[], now
   db.prepare('DELETE FROM game_connections WHERE ts < ?').run(now - KEEP_MS);
 
   if (!events.some((e) => e.kind === 'leave' && /^timeout/i.test(e.reason))) return false;
+  // a player who drops far more often than the others: his own connection (told once a week per player)
+  try { checkDroppers(serverId, now); } catch { /* only a note for the administrators */ }
   const n = (db.prepare("SELECT COUNT(*) AS n FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ?").get(serverId, now - TIMEOUT_WINDOW_MS) as { n: number }).n;
   if (n < TIMEOUT_ALERT_COUNT) return false;
   return alertOnce(`timeout:${serverId}`, now, () => {
@@ -25815,6 +25818,7 @@ export function registerGameNewsConnections({ app, admin }: { app: Express; admi
   registerGameNewsPluginLog({ app, admin });
   registerGameNewsPluginAlerts({ app, admin });
   registerSayCheck({ app, admin });
+  registerGameNewsInsights({ app, admin });
   // the plugin: a batch of joins and departures; a field that is too long is cut, not a reason to refuse the batch
   const cut = (n: number) => z.string().max(2000).transform((s) => s.slice(0, n));
   app.post('/api/game-news/connections', (req, res) => {
@@ -26154,6 +26158,387 @@ export function checkDaily(now = Date.now()): number {
     } catch { /* one server must not stop the others */ }
   }
   return n;
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-backend/src/gamenews"
+  cat > "$APP_DIR/core-backend/src/gamenews/gameNewsInsights.ts" << '__COREGSM_EOF__'
+/**
+ * The analysis of a game server for the panel (plugin 0.18+), on top of what is already kept — the journal of joins and departures,
+ * the notes of the plugin (freezes, saves, the network) and the points of its state (memory, frames):
+ *  - GET /api/game-news/outages — why players lost the connection: the outages with a verdict, and the lanes of a timeline;
+ *  - GET /api/game-news/memory — how fast the memory grows between restarts, the quietest hour, the restarts already set;
+ *  - GET /api/game-news/newcomers — the newcomers by week and how many came back;
+ *  - a player who loses the connection far more often than the others is told to the service channel (once a week per player).
+ * The pure parts are in gameNewsInsightsLogic.ts.
+ */
+import type { Express, RequestHandler } from 'express';
+import { db, getSetting } from '../db.js';
+import { systemTarget } from '../alerts/alertRoute.js';
+import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
+import { localParts, zonedTime } from '../admin/localTime.js';
+import { cohorts, droppers, memoryTrend, outagesOf, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow } from './gameNewsInsightsLogic.js';
+import { flagOf } from './gameNewsPlayerGeo.js';
+import { panelTz, serverLabel } from './gameNewsVars.js';
+
+const H = 3_600_000;
+const DAY = 24 * H;
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS player_drop_alerts (
+  platform_id TEXT NOT NULL,
+  server_id INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (platform_id, server_id)
+);
+`);
+
+const serverOf = (q: unknown): number => {
+  const n = Number(q);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+
+export function outagesReport(serverId: number, hours: number, now = Date.now()) {
+  const from = now - hours * H;
+  const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? ORDER BY ts").all(serverId, from) as TimeoutRow[];
+  let notes: NoteRow[] = [];
+  try {
+    notes = db.prepare("SELECT ts, kind, text FROM game_plugin_log WHERE server_id = ? AND ts >= ? AND kind IN ('freeze', 'save', 'net', 'ping', 'mass') ORDER BY ts").all(serverId, from - 5 * 60_000) as NoteRow[];
+  } catch { /* an older panel without the journal of the plugin */ }
+  let metrics: MetricRow[] = [];
+  try {
+    metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? ORDER BY ts').all(serverId, from) as MetricRow[];
+  } catch { /* no points */ }
+  const list = outagesOf(timeouts, notes, metrics);
+  // a lane of the timeline: one mark per note; the players of the plugin, at most 300 points
+  const step = Math.max(1, Math.ceil(metrics.length / 300));
+  return {
+    from, to: now,
+    outages: list.slice(-100).reverse(),
+    counts: verdictCounts(list),
+    timeouts: timeouts.length,
+    lanes: {
+      timeouts: timeouts.map((t) => t.ts),
+      freezes: notes.filter((n) => n.kind === 'freeze' || /^ПРОЦЕСС СТОЯЛ/.test(n.text)).map((n) => n.ts),
+      saves: notes.filter((n) => n.kind === 'save').map((n) => n.ts),
+      net: notes.filter((n) => /^СЕТЬ СЕРВЕРА|^ПИНГ ВЫРОС СРАЗУ/.test(n.text)).map((n) => n.ts),
+    },
+    players: metrics.filter((_, i) => i % step === 0).map((m) => [m.ts, m.players] as const),
+  };
+}
+
+export function memoryReport(serverId: number, now = Date.now()) {
+  let points: MetricRow[] = [];
+  try {
+    points = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? ORDER BY ts').all(serverId, now - 7 * DAY) as MetricRow[];
+  } catch { /* no points */ }
+  const zone = panelTz();
+  let schedule: string[] = [];
+  try {
+    schedule = (db.prepare('SELECT time FROM game_restart_schedule WHERE enabled = 1 AND server_id = ? ORDER BY time').all(serverId) as { time: string }[]).map((r) => r.time);
+  } catch { /* no schedule */ }
+  return { ...memoryTrend(points, (ts) => localParts(ts, zone).hour, now), points: points.length, schedule };
+}
+
+/** the local Monday of a moment, YYYY-MM-DD */
+export function weekOf(ts: number, zone: string): string {
+  const p = localParts(ts, zone);
+  return localParts(zonedTime(p.day, 12 * 60, zone) - p.dow * DAY, zone).day;
+}
+
+export function newcomersReport(serverId: number, now = Date.now()) {
+  const rows = db.prepare('SELECT ts, kind, platform_id, nick, minutes FROM game_connections WHERE server_id = ? ORDER BY ts').all(serverId) as ConnRow[];
+  const zone = panelTz();
+  const first = rows[0]?.ts ?? now;
+  return { cohorts: cohorts(rows, (ts) => weekOf(ts, zone), now).slice(0, 4), journalDays: Math.floor((now - first) / DAY) };
+}
+
+export const dropAlertsOn = (): boolean => getSetting('gn_alert_drops') !== '0';
+
+/**
+ * After timeouts came: a player with 5+ timeouts in 7 days, three times an average player, is told to the service channel — once a
+ * week per player and server. Returns the players told.
+ */
+export function checkDroppers(serverId: number, now = Date.now()): string[] {
+  if (!dropAlertsOn()) return [];
+  const leaves = db.prepare("SELECT ts, platform_id, nick, reason, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND ts >= ?").all(serverId, now - 7 * DAY) as
+    { ts: number; platform_id: string; nick: string; reason: string; ping: string; country: string }[];
+  const told: string[] = [];
+  const target = systemTarget(alertSettings());
+  for (const p of droppers(leaves, now - DAY)) {
+    const last = db.prepare('SELECT at FROM player_drop_alerts WHERE platform_id = ? AND server_id = ?').get(p.platformId, serverId) as { at: number } | undefined;
+    if (last && now - last.at < 7 * DAY) continue;
+    db.prepare('INSERT INTO player_drop_alerts (platform_id, server_id, at) VALUES (?, ?, ?) ON CONFLICT(platform_id, server_id) DO UPDATE SET at = excluded.at').run(p.platformId, serverId, now);
+    told.push(p.nick || p.platformId);
+    if (!target) continue;
+    const name = serverLabel(serverId);
+    const lines = [
+      `Сервер **${name}**`,
+      `⏱️ **${p.timeouts}** таймаутов за 7 дней${p.today ? `, из них ${p.today} за последние сутки` : ''} — заметно чаще остальных игроков`,
+      ...(p.country ? [`🌍 Страна: ${flagOf(p.country)} ${p.country}`] : []),
+      ...(p.ping ? [`📶 Пинг перед последним обрывом: ${p.ping}`] : []),
+      'Обычно это интернет или маршрут самого игрока, а не сервер: у остальных обрывов намного меньше. Журнал: «Игровой плагин» → «Модерация» → «Входы и выходы».',
+    ];
+    try {
+      enqueueAlert('update', name, { content: '', mention: 'none', embed: { title: `📶 Частые обрывы у игрока ${p.nick || p.platformId}`, description: lines.join('\n'), color: 0xf5b01e, timestamp: new Date(now).toISOString() } });
+    } catch { /* an alert must not stop the journal */ }
+  }
+  db.prepare('DELETE FROM player_drop_alerts WHERE at < ?').run(now - 30 * DAY);
+  return told;
+}
+
+export function registerGameNewsInsights({ app, admin }: { app: Express; admin: RequestHandler }): void {
+  app.get('/api/game-news/outages', admin, (req, res) => {
+    const server = serverOf(req.query.server);
+    if (!server) return res.status(400).json({ error: 'Проверьте поля' });
+    const hours = Math.min(14 * 24, Math.max(1, Number(req.query.hours) || 24));
+    res.json(outagesReport(server, hours));
+  });
+  app.get('/api/game-news/memory', admin, (req, res) => {
+    const server = serverOf(req.query.server);
+    if (!server) return res.status(400).json({ error: 'Проверьте поля' });
+    res.json(memoryReport(server));
+  });
+  app.get('/api/game-news/newcomers', admin, (req, res) => {
+    const server = serverOf(req.query.server);
+    if (!server) return res.status(400).json({ error: 'Проверьте поля' });
+    res.json(newcomersReport(server));
+  });
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-backend/src/gamenews"
+  cat > "$APP_DIR/core-backend/src/gamenews/gameNewsInsightsLogic.ts" << '__COREGSM_EOF__'
+/**
+ * The pure parts of the analysis of a game server (plugin 0.18+), no database here so they can be tested:
+ *  - why players lose the connection: the timeouts grouped into outages and set against what the plugin saw at that moment
+ *    (a freeze, a save, the network of the server, a ping that grew for everybody) — one verdict per outage;
+ *  - the memory of the server over the days: how fast it grows between restarts, and the quietest hour for a daily restart;
+ *  - the newcomers by week: how many came back the next days and after a week, how many left at once or without a character;
+ *  - a player who loses the connection far more often than the others.
+ */
+
+export interface TimeoutRow { ts: number; nick: string; platform_id: string; ping: string; country: string }
+export interface NoteRow { ts: number; kind: string; text: string }
+export interface MetricRow { ts: number; worst_ms: number; mem_mb: number; players: number; freezes: number }
+
+export type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
+export interface Outage {
+  from: number; to: number;
+  players: { nick: string; country: string; ping: string }[];
+  verdict: Verdict;
+  /** what the plugin noted around it (the text of the notes) */
+  notes: { ts: number; kind: string; text: string }[];
+  /** the longest frame of the server around it, ms (-1: no points) */
+  worstMs: number;
+}
+
+/** timeouts this close to each other are one outage */
+export const OUTAGE_GAP_MS = 60_000;
+/** what the plugin noted this long before the first timeout and after the last still belongs to the outage */
+const BEFORE_MS = 90_000;
+const AFTER_MS = 15_000;
+/** a frame this long is a freeze that can drop the connection */
+export const FREEZE_MS = 3000;
+
+/** «обычно 48 мс, за 10 с до выхода 51 → 49 → 870 мс»: the ping grew before the departure (the last sample is far above the usual) */
+export function pingGrew(ping: string): boolean {
+  const usual = /обычно (\d+)/.exec(ping);
+  const tail = /за 10 с до выхода ([\d →]+) мс/.exec(ping);
+  if (!usual || !tail) return false;
+  const last = tail[1].split('→').map((x) => Number(x.trim())).filter(Number.isFinite);
+  const max = Math.max(...last);
+  return max >= 2.5 * Number(usual[1]) && max >= 250;
+}
+
+export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: MetricRow[]): Outage[] {
+  const list = [...timeouts].sort((a, b) => a.ts - b.ts);
+  const groups: TimeoutRow[][] = [];
+  for (const t of list) {
+    const g = groups[groups.length - 1];
+    if (g && t.ts - g[g.length - 1].ts <= OUTAGE_GAP_MS) g.push(t);
+    else groups.push([t]);
+  }
+  return groups.map((g) => {
+    const from = g[0].ts, to = g[g.length - 1].ts;
+    const near = notes.filter((n) => n.ts >= from - BEFORE_MS && n.ts <= to + AFTER_MS).sort((a, b) => a.ts - b.ts);
+    // a point of the plugin covers the time since the one before: the first points after the outage hold its longest frame
+    const pts = metrics.filter((m) => m.ts >= from - 30_000 && m.ts <= to + 5 * 60_000);
+    const worstMs = pts.length ? Math.max(...pts.map((m) => m.worst_ms)) : -1;
+    const has = (re: RegExp, kind?: string) => near.some((n) => (!kind || n.kind === kind) && re.test(n.text));
+    const froze = near.some((n) => n.kind === 'freeze') || has(/^ПРОЦЕСС СТОЯЛ/) || worstMs >= FREEZE_MS;
+    let verdict: Verdict;
+    if (froze && near.some((n) => n.kind === 'save')) verdict = 'save';
+    else if (froze) verdict = 'freeze';
+    else if (has(/^СЕТЬ СЕРВЕРА/)) verdict = 'net';
+    else if (has(/^ПИНГ ВЫРОС СРАЗУ/)) verdict = 'ping_all';
+    else if (g.length >= 3) verdict = 'route';
+    else if (g.some((t) => pingGrew(t.ping))) verdict = 'player_ping';
+    else verdict = 'player';
+    return { from, to, players: g.map((t) => ({ nick: t.nick || t.platform_id, country: t.country, ping: t.ping })), verdict, notes: near.map((n) => ({ ts: n.ts, kind: n.kind, text: n.text })), worstMs };
+  });
+}
+
+/** how many outages of each verdict */
+export function verdictCounts(list: Outage[]): Record<Verdict, number> {
+  const c: Record<Verdict, number> = { save: 0, freeze: 0, net: 0, ping_all: 0, route: 0, player_ping: 0, player: 0 };
+  for (const o of list) c[o.verdict]++;
+  return c;
+}
+
+// ---------- memory ----------
+
+export interface MemoryTrend {
+  nowMb: number | null;
+  /** growth between restarts, MB per hour (null: not enough points) */
+  perHourMb: number | null;
+  /** the memory reached on average just before a restart, MB */
+  peakMb: number | null;
+  /** hours since the last restart (a drop of the memory or a pause of the points) */
+  sinceRestartH: number | null;
+  restarts: number;
+  /** the hour (of the panel's zone) with the fewest players on average, and how many */
+  quietHour: { hour: number; players: number } | null;
+}
+
+/** points split where the server restarted: the memory fell by a third, or no point for 10 minutes */
+export function runsOf(points: MetricRow[]): MetricRow[][] {
+  const runs: MetricRow[][] = [];
+  for (const p of [...points].sort((a, b) => a.ts - b.ts)) {
+    const run = runs[runs.length - 1];
+    const prev = run?.[run.length - 1];
+    if (!prev || p.ts - prev.ts > 10 * 60_000 || p.mem_mb < prev.mem_mb * 0.67) runs.push([p]);
+    else run.push(p);
+  }
+  return runs;
+}
+
+/** the slope of the memory by least squares, MB per hour */
+export function slopePerHour(run: MetricRow[]): number | null {
+  if (run.length < 3) return null;
+  const xs = run.map((p) => p.ts / 3_600_000), ys = run.map((p) => p.mem_mb);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let num = 0, den = 0;
+  for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+  return den > 0 ? num / den : null;
+}
+
+export function memoryTrend(points: MetricRow[], hourOf: (ts: number) => number, now: number): MemoryTrend {
+  const runs = runsOf(points);
+  // the runs of at least two hours tell the growth; weighed by their length
+  let w = 0, sum = 0;
+  const peaks: number[] = [];
+  for (const [i, r] of runs.entries()) {
+    const span = (r[r.length - 1].ts - r[0].ts) / 3_600_000;
+    const s = slopePerHour(r);
+    if (span >= 2 && s != null) { sum += s * span; w += span; }
+    if (i < runs.length - 1 && span >= 2) peaks.push(Math.max(...r.map((p) => p.mem_mb)));
+  }
+  const last = runs[runs.length - 1];
+  const byHour = Array.from({ length: 24 }, () => ({ n: 0, sum: 0 }));
+  for (const p of points) { const h = byHour[hourOf(p.ts)]; h.n++; h.sum += p.players; }
+  const hours = byHour.map((h, hour) => ({ hour, players: h.n ? h.sum / h.n : Infinity })).filter((h) => Number.isFinite(h.players));
+  const quiet = hours.length >= 12 ? hours.sort((a, b) => a.players - b.players || a.hour - b.hour)[0] : null;
+  return {
+    nowMb: last ? last[last.length - 1].mem_mb : null,
+    perHourMb: w > 0 ? Math.round((sum / w) * 10) / 10 : null,
+    peakMb: peaks.length ? Math.round(peaks.reduce((a, b) => a + b, 0) / peaks.length) : null,
+    sinceRestartH: last ? Math.round(((now - last[0].ts) / 3_600_000) * 10) / 10 : null,
+    restarts: Math.max(0, runs.length - 1),
+    quietHour: quiet ? { hour: quiet.hour, players: Math.round(quiet.players * 10) / 10 } : null,
+  };
+}
+
+// ---------- newcomers ----------
+
+export interface ConnRow { ts: number; kind: string; platform_id: string; nick: string; minutes: number }
+export interface Cohort {
+  /** the first day of the week (local, YYYY-MM-DD) */
+  week: string;
+  newcomers: number;
+  /** came again on one of the next two days */
+  nextDays: number;
+  /** came again 7 to 14 days after the first visit; null while that time has not passed for all of them */
+  afterWeek: number | null;
+  /** the first visit was shorter than 15 minutes */
+  shortFirst: number;
+  /** left without making a character (the departure has no nickname and there was no join) */
+  noCharacter: number;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * Newcomers by week. The journal keeps 30 days, so a player counts as new only when his first visit is at least `known` days after
+ * the start of the journal (before that he may have played without being written).
+ */
+export function cohorts(rows: ConnRow[], weekOf: (ts: number) => string, now: number, known = 7): Cohort[] {
+  const sorted = [...rows].sort((a, b) => a.ts - b.ts);
+  if (sorted.length === 0) return [];
+  const start = sorted[0].ts;
+  const visits = new Map<string, number[]>();
+  const firstLeave = new Map<string, ConnRow>();
+  const nameless = new Map<string, ConnRow>();
+  for (const r of sorted) {
+    if (!r.platform_id) continue;
+    if (r.kind === 'join') { const v = visits.get(r.platform_id) ?? []; v.push(r.ts); visits.set(r.platform_id, v); }
+    else if (r.kind === 'leave') {
+      if (!firstLeave.has(r.platform_id)) firstLeave.set(r.platform_id, r);
+      // a departure with no join and no nickname before: he left in the character creation
+      if (!r.nick && !visits.has(r.platform_id) && !nameless.has(r.platform_id)) nameless.set(r.platform_id, r);
+    }
+  }
+  const out = new Map<string, Cohort>();
+  const cohort = (ts: number) => {
+    const w = weekOf(ts);
+    let c = out.get(w);
+    if (!c) { c = { week: w, newcomers: 0, nextDays: 0, afterWeek: 0, shortFirst: 0, noCharacter: 0 }; out.set(w, c); }
+    return c;
+  };
+  for (const [id, r] of nameless) {
+    if (r.ts - start < known * DAY || visits.has(id)) continue;
+    cohort(r.ts).noCharacter++;
+  }
+  for (const [id, v] of visits) {
+    const first = v[0];
+    if (first - start < known * DAY) continue;
+    const c = cohort(first);
+    c.newcomers++;
+    if (v.some((t) => t - first >= 12 * 3_600_000 && t - first <= 3 * DAY)) c.nextDays++;
+    if (c.afterWeek != null) {
+      if (now - first < 14 * DAY) c.afterWeek = null;
+      else if (v.some((t) => t - first >= 7 * DAY && t - first <= 14 * DAY)) c.afterWeek++;
+    }
+    const leave = firstLeave.get(id);
+    if (leave && leave.ts >= first && leave.minutes >= 0 && leave.minutes < 15) c.shortFirst++;
+  }
+  return [...out.values()].sort((a, b) => (a.week < b.week ? 1 : -1));
+}
+
+// ---------- a player who drops often ----------
+
+export interface Dropper { platformId: string; nick: string; timeouts: number; today: number; country: string; ping: string }
+
+/**
+ * Players with at least `least` timeouts in the period and at least three times the timeouts of an average player who had any
+ * departure: their own connection, not the server (that would take everybody).
+ */
+export function droppers(leaves: { ts: number; platform_id: string; nick: string; reason: string; ping: string; country: string }[], dayStart: number, least = 5): Dropper[] {
+  const per = new Map<string, Dropper & { leaves: number }>();
+  for (const l of leaves) {
+    if (!l.platform_id) continue;
+    const p = per.get(l.platform_id) ?? { platformId: l.platform_id, nick: l.nick, timeouts: 0, today: 0, country: '', ping: '', leaves: 0 };
+    p.leaves++;
+    if (l.nick) p.nick = l.nick;
+    if (l.country) p.country = l.country;
+    if (/^timeout/i.test(l.reason)) {
+      p.timeouts++;
+      if (l.ts >= dayStart) p.today++;
+      if (l.ping) p.ping = l.ping;
+    }
+    per.set(l.platform_id, p);
+  }
+  const all = [...per.values()];
+  const avg = all.reduce((n, p) => n + p.timeouts, 0) / Math.max(1, all.length);
+  return all.filter((p) => p.timeouts >= least && p.timeouts >= 3 * avg).sort((a, b) => b.timeouts - a.timeouts).map(({ leaves: _l, ...p }) => p);
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-backend/src/gamenews"
@@ -27525,6 +27910,9 @@ import { PLUGIN_VERSION, type TargetRow } from './gameNews.js';
 import { serverLabel } from './gameNewsVars.js';
 import { dailyHour, dailyOn } from './gameNewsDaily.js';
 
+/** a player who loses the connection far more often than the others is told (gameNewsInsights.ts); on by default */
+const dropsOn = (): boolean => getSetting('gn_alert_drops') !== '0';
+
 export const SILENT_CHOICES = [0, 5, 10, 30, 60] as const;
 export const DEFAULT_SILENT_MIN = 10;
 /** a plugin silent for longer than this is gone for good, not an incident to announce */
@@ -27601,14 +27989,14 @@ export function checkPlugins(now = Date.now()): number {
   return n;
 }
 
-const state = () => ({ silentMin: silentMinutes(), outdated: outdatedAlertOn(), choices: SILENT_CHOICES, daily: dailyOn(), dailyHour: dailyHour() });
+const state = () => ({ silentMin: silentMinutes(), outdated: outdatedAlertOn(), choices: SILENT_CHOICES, daily: dailyOn(), dailyHour: dailyHour(), drops: dropsOn() });
 
 export function registerGameNewsPluginAlerts({ app, admin }: { app: Express; admin: RequestHandler }): void {
   app.get('/api/game-news/plugin-alerts', admin, (_req, res) => {
     res.json(state());
   });
   app.put('/api/game-news/plugin-alerts', admin, (req, res) => {
-    const b = z.object({ silentMin: z.number().int().optional(), outdated: z.boolean().optional(), daily: z.boolean().optional(), dailyHour: z.number().int().min(0).max(23).optional() }).safeParse(req.body);
+    const b = z.object({ silentMin: z.number().int().optional(), outdated: z.boolean().optional(), daily: z.boolean().optional(), dailyHour: z.number().int().min(0).max(23).optional(), drops: z.boolean().optional() }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: 'Проверьте поля' });
     if (b.data.silentMin !== undefined) {
       if (!(SILENT_CHOICES as readonly number[]).includes(b.data.silentMin)) return res.status(400).json({ error: 'Проверьте поля' });
@@ -27617,6 +28005,7 @@ export function registerGameNewsPluginAlerts({ app, admin }: { app: Express; adm
     if (b.data.outdated !== undefined) setSetting('gn_alert_outdated', b.data.outdated ? '1' : '0');
     if (b.data.daily !== undefined) setSetting('gn_daily_summary', b.data.daily ? '1' : '0');
     if (b.data.dailyHour !== undefined) setSetting('gn_daily_hour', String(b.data.dailyHour));
+    if (b.data.drops !== undefined) setSetting('gn_alert_drops', b.data.drops ? '1' : '0');
     res.json(state());
   });
 }
@@ -151888,8 +152277,8 @@ const en: Record<keyof typeof ru, string> = {
   'gn.st.players': '{n} players online',
   'gn.st.sent': '{n} sent in 24 hours',
   'gn.tab.journal': 'Journal',
-  'gn.in.title': 'Settings section',
-  'gn.in.players': 'Players',
+  'gn.in.title': "Why players drop",
+  'gn.in.players': "{n} pl.",
   'gn.in.restart': 'Restart',
   'gn.in.discord': 'Discord',
   'gn.jn.title': 'Plugin journal',
@@ -155902,6 +156291,57 @@ const en: Record<keyof typeof ru, string> = {
   'dsk.free.done': "Freed {size}",
   'dsk.outside.hint': "{size} is used outside the folder of the panel: the Docker build cache and images, system journals, copies of the coregsm command. To free it, run on the server",
   'dsk.keep': "{n}",
+  'gn.in.note': "Timeouts next to what the plugin saw: freezes, saves, the network of the server. Each outage gets a verdict on the likely cause.",
+  'gn.in.lane.timeouts': "Timeouts",
+  'gn.in.lane.freezes': "Freezes",
+  'gn.in.lane.saves': "Saves",
+  'gn.in.lane.net': "Network",
+  'gn.in.lane.players': "Online",
+  'gn.in.empty': "No timeouts in this period",
+  'gn.in.emptyHint': "Plugin 0.18+ is needed; the timeline fills by itself.",
+  'gn.in.worst': "longest frame {s} s",
+  'gn.in.v.save': "The server froze during a save",
+  'gn.in.v.freeze': "The server froze",
+  'gn.in.v.net': "The network of the server was lost",
+  'gn.in.v.ping_all': "The ping grew for many at once",
+  'gn.in.v.route': "Several at once, the server was running",
+  'gn.in.v.player_ping': "The connection of the player got worse",
+  'gn.in.v.player': "A single drop",
+  'gn.in.h.save': "Saving the world stopped the server longer than Steam waits. A faster disk, rarer autosaves or fewer autosave copies help.",
+  'gn.in.h.freeze': "The server did not answer for seconds: load, memory, the disk or neighbours on the host. See the memory below and scheduled backups.",
+  'gn.in.h.net': "The plugin saw the internet of the server go: that is the host or the provider, not the game.",
+  'gn.in.h.ping_all': "The connection got worse for many at once: the network of the server or the route of the host.",
+  'gn.in.h.route': "The game ran without freezes, yet several lost the connection — looks like the network of the host or the route to it.",
+  'gn.in.h.player_ping': "The ping of the player shot up before the drop — the trouble is on his side.",
+  'gn.in.h.player': "One player dropped without signs of trouble on the server — most likely his internet.",
+  'gn.in.sum': "Outages: {n}",
+  'gn.in.more': "Show more",
+  'gn.mem.title': "Memory of the server",
+  'gn.mem.note': "From the points of the plugin over 7 days: how fast the memory grows between restarts.",
+  'gn.mem.now': "Now",
+  'gn.mem.growth': "Growth",
+  'gn.mem.perHour': "{v} GB/h",
+  'gn.mem.perDay': "≈ {v} GB a day",
+  'gn.mem.since': "Since restart",
+  'gn.mem.hours': "{n} h",
+  'gn.mem.quiet': "Quietest",
+  'gn.mem.quietV': "{h}:00 · ≈{n} pl.",
+  'gn.mem.adviceGrow': "The memory grows by about {day} GB a day. A daily restart at {h}:00, when the fewest players are on, keeps it in check.",
+  'gn.mem.adviceSet': "A scheduled restart is set already: {times}.",
+  'gn.mem.adviceFlat': "The memory hardly grows — a daily restart is not needed for it.",
+  'gn.mem.empty': "Not enough data: a few hours with plugin 0.18.11+ are needed.",
+  'gn.nc.title': "Newcomers",
+  'gn.nc.note': "Who came for the first time and whether they came back. The journal keeps 30 days, so newcomers are those not seen in its first week.",
+  'gn.nc.week': "Week",
+  'gn.nc.new': "New",
+  'gn.nc.next': "Back within days",
+  'gn.nc.after': "Back after a week",
+  'gn.nc.short': "First visit < 15 min",
+  'gn.nc.noChar': "Left without a character",
+  'gn.nc.wait': "too early",
+  'gn.nc.empty': "Not enough history yet: at least a week of the join journal is needed.",
+  'gn.pa.drops': "Frequent drops of a player",
+  'gn.pa.dropsHint': "When a player has 5+ timeouts in a week and three times the others — a message to the service channel (once a week per player).",
 };
 
 export default en;
@@ -157493,8 +157933,8 @@ const ru = {
   'gn.st.players': 'игроков онлайн: {n}',
   'gn.st.sent': 'за сутки отправлено: {n}',
   'gn.tab.journal': 'Журнал',
-  'gn.in.title': 'Раздел настроек',
-  'gn.in.players': 'Игроки',
+  'gn.in.title': "Почему вылетают игроки",
+  'gn.in.players': "{n} игр.",
   'gn.in.restart': 'Рестарт',
   'gn.in.discord': 'Discord',
   'gn.jn.title': 'Журнал плагина',
@@ -161507,6 +161947,57 @@ const ru = {
   'dsk.free.done': "Освобождено {size}",
   'dsk.outside.hint': "{size} занято вне папки панели: кеш сборки и образы Docker, системные журналы, копии команды coregsm. Освободить: на сервере выполните",
   'dsk.keep': "{n} шт.",
+  'gn.in.note': "Таймауты рядом с тем, что видел плагин: замирания, сохранения, сеть сервера. У каждого обрыва — вывод, в чём вероятная причина.",
+  'gn.in.lane.timeouts': "Таймауты",
+  'gn.in.lane.freezes': "Замирания",
+  'gn.in.lane.saves': "Сохранения",
+  'gn.in.lane.net': "Сеть",
+  'gn.in.lane.players': "Онлайн",
+  'gn.in.empty': "Таймаутов за этот период не было",
+  'gn.in.emptyHint': "Нужен плагин 0.18+; лента заполняется сама.",
+  'gn.in.worst': "самый долгий кадр {s} с",
+  'gn.in.v.save': "Сервер замер во время сохранения",
+  'gn.in.v.freeze': "Сервер замирал",
+  'gn.in.v.net': "Пропадала сеть сервера",
+  'gn.in.v.ping_all': "Пинг вырос сразу у многих",
+  'gn.in.v.route': "Несколько сразу, сервер работал",
+  'gn.in.v.player_ping': "Ухудшилась связь игрока",
+  'gn.in.v.player': "Одиночный обрыв",
+  'gn.in.h.save': "Сохранение мира остановило сервер дольше, чем ждёт Steam. Помогает более быстрый диск, реже автосохранение или меньше копий автосохранений.",
+  'gn.in.h.freeze': "Сервер не отвечал несколько секунд: нагрузка, память, диск или соседи по хосту. Смотрите память ниже и бэкапы по расписанию.",
+  'gn.in.h.net': "Плагин видел, что интернет сервера пропадал: это хостер или провайдер, не игра.",
+  'gn.in.h.ping_all': "Связь ухудшилась у многих сразу: сеть сервера или маршрут хостера.",
+  'gn.in.h.route': "Игра работала без замираний, а связь оборвалась у нескольких — похоже на сеть хостера или маршрут до него.",
+  'gn.in.h.player_ping': "Перед обрывом пинг игрока резко вырос — проблема на его стороне.",
+  'gn.in.h.player': "Обрыв у одного игрока без признаков проблем сервера — скорее всего, его интернет.",
+  'gn.in.sum': "Обрывов: {n}",
+  'gn.in.more': "Показать ещё",
+  'gn.mem.title': "Память сервера",
+  'gn.mem.note': "По точкам плагина за 7 дней: как быстро растёт память между рестартами.",
+  'gn.mem.now': "Сейчас",
+  'gn.mem.growth': "Рост",
+  'gn.mem.perHour': "{v} ГБ/ч",
+  'gn.mem.perDay': "≈ {v} ГБ за сутки",
+  'gn.mem.since': "С рестарта",
+  'gn.mem.hours': "{n} ч",
+  'gn.mem.quiet': "Тише всего",
+  'gn.mem.quietV': "{h}:00 · ≈{n} игр.",
+  'gn.mem.adviceGrow': "Память растёт примерно на {day} ГБ в сутки. Ежедневный рестарт в {h}:00, когда игроков меньше всего, держит её в норме.",
+  'gn.mem.adviceSet': "Рестарт по расписанию уже стоит: {times}.",
+  'gn.mem.adviceFlat': "Память почти не растёт — ежедневный рестарт ради неё не нужен.",
+  'gn.mem.empty': "Мало данных: нужно хотя бы несколько часов работы с плагином 0.18.11+.",
+  'gn.nc.title': "Новички",
+  'gn.nc.note': "Кто зашёл впервые и вернулся ли. Журнал хранит 30 дней, поэтому новичками считаются те, кого не было в первую неделю журнала.",
+  'gn.nc.week': "Неделя",
+  'gn.nc.new': "Новых",
+  'gn.nc.next': "Вернулись в ближайшие дни",
+  'gn.nc.after': "Вернулись через неделю",
+  'gn.nc.short': "Первый визит < 15 мин",
+  'gn.nc.noChar': "Ушли без персонажа",
+  'gn.nc.wait': "ещё рано",
+  'gn.nc.empty': "Пока мало истории: нужна хотя бы неделя журнала входов.",
+  'gn.pa.drops': "Частые обрывы у игрока",
+  'gn.pa.dropsHint': "Если у игрока за неделю 5+ таймаутов и втрое больше, чем у остальных, — сообщение в служебный канал (раз в неделю на игрока).",
 };
 
 export default ru;
@@ -168181,6 +168672,227 @@ export function ColorField({ label, value, onChange, gameHex }: { label: string;
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages"
+  cat > "$APP_DIR/core-frontend/src/pages/GameNewsInsights.tsx" << '__COREGSM_EOF__'
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import type { NewsServerInfo } from '../gameNews';
+import { t, useI18n } from '../i18n';
+import { usePoll } from '../ui';
+import { EmptyState } from './GameNewsUi';
+
+type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
+interface Outage { from: number; to: number; players: { nick: string; country: string; ping: string }[]; verdict: Verdict; notes: { ts: number; kind: string; text: string }[]; worstMs: number }
+interface OutagesReport {
+  from: number; to: number; outages: Outage[]; counts: Record<Verdict, number>; timeouts: number;
+  lanes: { timeouts: number[]; freezes: number[]; saves: number[]; net: number[] };
+  players: [number, number][];
+}
+interface MemoryReport { nowMb: number | null; perHourMb: number | null; peakMb: number | null; sinceRestartH: number | null; restarts: number; quietHour: { hour: number; players: number } | null; points: number; schedule: string[] }
+interface Cohort { week: string; newcomers: number; nextDays: number; afterWeek: number | null; shortFirst: number; noCharacter: number }
+
+const VERDICT_TONE: Record<Verdict, string> = {
+  save: 'pill pill-bad', freeze: 'pill pill-bad', net: 'pill pill-warn', ping_all: 'pill pill-warn', route: 'pill pill-warn', player_ping: 'pill pill-mute', player: 'pill pill-mute',
+};
+const PERIODS = [24, 168] as const;
+const flagOf = (code: string) => (/^[A-Z]{2}$/.test(code) ? [...code].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join('') : '');
+const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const dayClock = (ts: number) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const gb = (mb: number) => (mb / 1024).toFixed(1);
+const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '–');
+
+/** the timeline: one lane per kind of event and the online of the plugin under them */
+function Timeline({ r }: { r: OutagesReport }) {
+  const W = 1000, lane = 22, top = 6;
+  const lanes: { key: keyof OutagesReport['lanes']; color: string }[] = [
+    { key: 'timeouts', color: 'rgb(var(--bad))' }, { key: 'freezes', color: 'rgb(var(--warn))' },
+    { key: 'saves', color: 'rgb(var(--brand-2))' }, { key: 'net', color: 'rgb(var(--link))' },
+  ];
+  const H = top + lanes.length * lane + 44;
+  const x = (ts: number) => ((ts - r.from) / Math.max(1, r.to - r.from)) * W;
+  const maxP = Math.max(1, ...r.players.map((p) => p[1]));
+  const line = r.players.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${(H - 4 - (p[1] / maxP) * 36).toFixed(1)}`).join(' ');
+  const span = r.to - r.from;
+  const tickStep = span > 3 * 86_400_000 ? 86_400_000 : 3 * 3_600_000;
+  const ticks: number[] = [];
+  for (let ts = Math.ceil(r.from / tickStep) * tickStep; ts <= r.to; ts += tickStep) ticks.push(ts);
+  return (
+    <div className="overflow-x-auto">
+      <svg viewBox={`0 0 ${W + 110} ${H + 16}`} className="w-full min-w-[560px]" role="img" aria-label={t('gn.in.title')}>
+        {lanes.map((l, i) => (
+          <g key={l.key}>
+            <text x={0} y={top + i * lane + 14} fontSize="12" fontWeight="700" fill="rgb(var(--mute))">{t(`gn.in.lane.${l.key}` as 'gn.in.lane.timeouts')}</text>
+            <line x1={110} x2={110 + W} y1={top + i * lane + 10} y2={top + i * lane + 10} stroke="rgb(var(--line))" />
+            {r.lanes[l.key].map((ts, j) => <circle key={j} cx={110 + x(ts)} cy={top + i * lane + 10} r={l.key === 'timeouts' ? 4 : 5} fill={l.color} opacity={0.85}><title>{dayClock(ts)}</title></circle>)}
+          </g>
+        ))}
+        <text x={0} y={H - 12} fontSize="12" fontWeight="700" fill="rgb(var(--mute))">{t('gn.in.lane.players')}</text>
+        {line && <path d={line} transform="translate(110,0)" fill="none" stroke="rgb(var(--ok))" strokeWidth="1.5" opacity="0.7" />}
+        {ticks.map((ts) => (
+          <text key={ts} x={110 + x(ts)} y={H + 12} fontSize="11" textAnchor="middle" fill="rgb(var(--mute))">
+            {tickStep >= 86_400_000 ? new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' }) : new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function Outages({ server }: { server: number }) {
+  const [hours, setHours] = useState<(typeof PERIODS)[number]>(24);
+  const [r, setR] = useState<OutagesReport | null>(null);
+  const [shown, setShown] = useState(10);
+  const load = () => api<OutagesReport>(`/game-news/outages?server=${server}&hours=${hours}`).then(setR).catch(() => undefined);
+  usePoll(load, 60_000);
+  useEffect(() => { setR(null); setShown(10); void load(); }, [server, hours]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-bold text-mute">{r ? t('gn.in.sum', { n: r.outages.length }) : ''}</span>
+        <div className="seg" role="group" aria-label={t('gn.cn.period')}>
+          {PERIODS.map((h) => <button key={h} type="button" className="seg-item" aria-pressed={hours === h} onClick={() => setHours(h)}>{t(`gn.mt.p.${h}` as 'gn.mt.p.24')}</button>)}
+        </div>
+      </div>
+      {!r && <div className="skeleton h-28 rounded-xl" aria-busy="true" />}
+      {r && <Timeline r={r} />}
+      {r && r.outages.length === 0 && <EmptyState scene="chart" title={t('gn.in.empty')} hint={t('gn.in.emptyHint')} />}
+      {r && r.outages.length > 0 && (
+        <ul className="divide-y divide-line">
+          {r.outages.slice(0, shown).map((o) => (
+            <li key={o.from} className="space-y-1 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <span className="font-black tabular-nums">{hours > 24 ? dayClock(o.from) : clock(o.from)}</span>
+                <span className={VERDICT_TONE[o.verdict]}>{t(`gn.in.v.${o.verdict}` as 'gn.in.v.save')}</span>
+                <span className="font-semibold text-mute">{t('gn.in.players', { n: o.players.length })}: {o.players.map((p) => `${flagOf(p.country)}${p.country ? ' ' : ''}${p.nick}`).join(', ')}</span>
+                {o.worstMs >= 1000 && <span className="text-xs font-semibold text-mute">· {t('gn.in.worst', { s: (o.worstMs / 1000).toFixed(1) })}</span>}
+              </div>
+              <p className="text-sm text-mute">{t(`gn.in.h.${o.verdict}` as 'gn.in.h.save')}</p>
+              {o.notes.length > 0 && (
+                <ul className="space-y-0.5 text-xs font-semibold text-mute">
+                  {o.notes.slice(0, 4).map((n, i) => <li key={i} className="wrap-break-word"><span className="tabular-nums">{clock(n.ts)}</span> {n.text}</li>)}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {r && r.outages.length > shown && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + 20)}>{t('gn.in.more')}</button>}
+    </div>
+  );
+}
+
+function Memory({ server }: { server: number }) {
+  const [m, setM] = useState<MemoryReport | null>(null);
+  useEffect(() => { setM(null); void api<MemoryReport>(`/game-news/memory?server=${server}`).then(setM).catch(() => undefined); }, [server]);
+  if (!m) return <div className="skeleton h-24 rounded-xl" aria-busy="true" />;
+  if (m.nowMb == null || m.points < 30) return <p className="text-sm font-semibold text-mute">{t('gn.mem.empty')}</p>;
+  const perDay = m.perHourMb != null ? (m.perHourMb * 24) / 1024 : null;
+  const grows = perDay != null && perDay >= 0.5;
+  const tiles = [
+    { k: t('gn.mem.now'), v: `${gb(m.nowMb)} ${t('gn.mt.gb')}` },
+    { k: t('gn.mem.growth'), v: m.perHourMb != null ? t('gn.mem.perHour', { v: (m.perHourMb / 1024).toFixed(2) }) : '–', sub: perDay != null ? t('gn.mem.perDay', { v: perDay.toFixed(1) }) : undefined },
+    { k: t('gn.mem.since'), v: m.sinceRestartH != null ? t('gn.mem.hours', { n: Math.round(m.sinceRestartH) }) : '–' },
+    { k: t('gn.mem.quiet'), v: m.quietHour ? t('gn.mem.quietV', { h: String(m.quietHour.hour).padStart(2, '0'), n: m.quietHour.players }) : '–' },
+  ];
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map((x) => (
+          <div key={x.k} className="rounded-2xl bg-soft p-3.5">
+            <div className="text-sm font-bold text-mute">{x.k}</div>
+            <div className="mt-0.5 text-xl font-black tabular-nums">{x.v}</div>
+            {x.sub && <div className="text-xs font-semibold text-mute">{x.sub}</div>}
+          </div>
+        ))}
+      </div>
+      <p className="text-sm font-semibold">
+        {grows && m.quietHour ? t('gn.mem.adviceGrow', { day: perDay!.toFixed(1), h: String(m.quietHour.hour).padStart(2, '0') }) : !grows && perDay != null ? t('gn.mem.adviceFlat') : ''}
+        {m.schedule.length > 0 ? ` ${t('gn.mem.adviceSet', { times: m.schedule.join(', ') })}` : ''}
+      </p>
+    </div>
+  );
+}
+
+function Newcomers({ server }: { server: number }) {
+  const [c, setC] = useState<Cohort[] | null>(null);
+  useEffect(() => { setC(null); void api<{ cohorts: Cohort[] }>(`/game-news/newcomers?server=${server}`).then((r) => setC(r.cohorts)).catch(() => setC([])); }, [server]);
+  if (!c) return <div className="skeleton h-20 rounded-xl" aria-busy="true" />;
+  if (c.length === 0) return <p className="text-sm font-semibold text-mute">{t('gn.nc.empty')}</p>;
+  const cols = ['gn.nc.new', 'gn.nc.next', 'gn.nc.after', 'gn.nc.short', 'gn.nc.noChar'] as const;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-mute">
+            <th className="py-1.5 pr-3 font-bold">{t('gn.nc.week')}</th>
+            {cols.map((k) => <th key={k} className="py-1.5 pr-3 text-right font-bold">{t(k)}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {c.map((w) => (
+            <tr key={w.week} className="tabular-nums">
+              <td className="py-1.5 pr-3 font-bold">{new Date(`${w.week}T12:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' })}</td>
+              <td className="py-1.5 pr-3 text-right font-black">{w.newcomers}</td>
+              <td className="py-1.5 pr-3 text-right">{w.nextDays} <span className="text-mute">({pct(w.nextDays, w.newcomers)})</span></td>
+              <td className="py-1.5 pr-3 text-right">{w.afterWeek == null ? <span className="text-mute">{t('gn.nc.wait')}</span> : <>{w.afterWeek} <span className="text-mute">({pct(w.afterWeek, w.newcomers)})</span></>}</td>
+              <td className="py-1.5 pr-3 text-right">{w.shortFirst}</td>
+              <td className="py-1.5 pr-3 text-right">{w.noCharacter}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** «Почему вылетают игроки», the memory of the server and the newcomers: for one server with the plugin */
+export function InsightsSection() {
+  useI18n();
+  const [servers, setServers] = useState<NewsServerInfo[] | null>(null);
+  const [server, setServer] = useState(0);
+  useEffect(() => {
+    void api<{ servers: NewsServerInfo[] }>('/game-news').then((r) => {
+      const list = r.servers.filter((s) => s.supported && s.hasToken);
+      setServers(list);
+      setServer((cur) => (cur && list.some((s) => s.id === cur) ? cur : list[0]?.id ?? 0));
+    }).catch(() => setServers([]));
+  }, []);
+  if (!servers || servers.length === 0 || !server) return null;
+  const pick = servers.length > 1 && (
+    <select className="input w-52 py-1 text-sm" value={server} aria-label={t('gn.cn.server')} onChange={(e) => setServer(Number(e.target.value))}>
+      {servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+    </select>
+  );
+  return (
+    <>
+      <section className="panel space-y-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="font-extrabold">{t('gn.in.title')}</h3>
+            <p className="text-sm font-semibold text-mute">{t('gn.in.note')}</p>
+          </div>
+          {pick}
+        </div>
+        <Outages server={server} />
+      </section>
+      <section className="panel space-y-3 p-5">
+        <div>
+          <h3 className="font-extrabold">{t('gn.mem.title')}</h3>
+          <p className="text-sm font-semibold text-mute">{t('gn.mem.note')}</p>
+        </div>
+        <Memory server={server} />
+      </section>
+      <section className="panel space-y-3 p-5">
+        <div>
+          <h3 className="font-extrabold">{t('gn.nc.title')}</h3>
+          <p className="text-sm font-semibold text-mute">{t('gn.nc.note')}</p>
+        </div>
+        <Newcomers server={server} />
+      </section>
+    </>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/pages"
   cat > "$APP_DIR/core-frontend/src/pages/GameNewsJournal.tsx" << '__COREGSM_EOF__'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
@@ -168911,6 +169623,7 @@ import { errText, toast, usePoll } from '../ui';
 import { EmptyState, SubTabs } from './GameNewsUi';
 import { ConnectionsSection } from './GameNewsConnections';
 import { MetricsSection } from './GameNewsMetrics';
+import { InsightsSection } from './GameNewsInsights';
 
 const FILTERS = ['all', 'kick', 'ban', 'warn', 'unban'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -169023,6 +169736,8 @@ export function ModerationTab() {
 
       <ConnectionsSection player={player} onPick={setPlayer} />
 
+      <InsightsSection />
+
       <MetricsSection />
     </div>
   );
@@ -169036,14 +169751,14 @@ import { IconBell } from '../components/GameNewsIcons';
 import { t, useI18n } from '../i18n';
 import { Switch, errText, toast } from '../ui';
 
-interface AlertState { silentMin: number; outdated: boolean; choices: number[]; daily: boolean; dailyHour: number }
+interface AlertState { silentMin: number; outdated: boolean; choices: number[]; daily: boolean; dailyHour: number; drops?: boolean }
 
 /** what the administrators are told about the plugins themselves: a silent one, an old one (to the service channel) */
 export function PluginAlertsCard() {
   useI18n();
   const [s, setS] = useState<AlertState | null>(null);
   useEffect(() => { void api<AlertState>('/game-news/plugin-alerts').then(setS).catch(() => undefined); }, []);
-  const save = async (patch: Partial<Pick<AlertState, 'silentMin' | 'outdated' | 'daily' | 'dailyHour'>>) => {
+  const save = async (patch: Partial<Pick<AlertState, 'silentMin' | 'outdated' | 'daily' | 'dailyHour' | 'drops'>>) => {
     try { setS(await api<AlertState>('/game-news/plugin-alerts', 'PUT', patch)); toast(t('al.saved')); } catch (e) { toast(errText(e), 'err'); }
   };
   if (!s) return <div className="skeleton h-24 rounded-2xl" aria-busy="true" />;
@@ -169078,6 +169793,10 @@ export function PluginAlertsCard() {
           </select>
         </label>
       )}
+      <label className="flex flex-wrap items-center justify-between gap-3">
+        <span className="min-w-0 flex-1 basis-60 font-bold">{t('gn.pa.drops')}<span className="block text-sm font-semibold text-mute">{t('gn.pa.dropsHint')}</span></span>
+        <Switch checked={s.drops !== false} onChange={(v) => void save({ drops: v })} aria-label={t('gn.pa.drops')} />
+      </label>
     </section>
   );
 }

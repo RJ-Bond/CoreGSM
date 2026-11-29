@@ -15,6 +15,9 @@ import { PLUGIN_VERSION, type TargetRow } from './gameNews.js';
 import { serverLabel } from './gameNewsVars.js';
 import { dailyHour, dailyOn } from './gameNewsDaily.js';
 
+/** a player who loses the connection far more often than the others is told (gameNewsInsights.ts); on by default */
+const dropsOn = (): boolean => getSetting('gn_alert_drops') !== '0';
+
 export const SILENT_CHOICES = [0, 5, 10, 30, 60] as const;
 export const DEFAULT_SILENT_MIN = 10;
 /** a plugin silent for longer than this is gone for good, not an incident to announce */
@@ -91,14 +94,14 @@ export function checkPlugins(now = Date.now()): number {
   return n;
 }
 
-const state = () => ({ silentMin: silentMinutes(), outdated: outdatedAlertOn(), choices: SILENT_CHOICES, daily: dailyOn(), dailyHour: dailyHour() });
+const state = () => ({ silentMin: silentMinutes(), outdated: outdatedAlertOn(), choices: SILENT_CHOICES, daily: dailyOn(), dailyHour: dailyHour(), drops: dropsOn() });
 
 export function registerGameNewsPluginAlerts({ app, admin }: { app: Express; admin: RequestHandler }): void {
   app.get('/api/game-news/plugin-alerts', admin, (_req, res) => {
     res.json(state());
   });
   app.put('/api/game-news/plugin-alerts', admin, (req, res) => {
-    const b = z.object({ silentMin: z.number().int().optional(), outdated: z.boolean().optional(), daily: z.boolean().optional(), dailyHour: z.number().int().min(0).max(23).optional() }).safeParse(req.body);
+    const b = z.object({ silentMin: z.number().int().optional(), outdated: z.boolean().optional(), daily: z.boolean().optional(), dailyHour: z.number().int().min(0).max(23).optional(), drops: z.boolean().optional() }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: 'Проверьте поля' });
     if (b.data.silentMin !== undefined) {
       if (!(SILENT_CHOICES as readonly number[]).includes(b.data.silentMin)) return res.status(400).json({ error: 'Проверьте поля' });
@@ -107,6 +110,7 @@ export function registerGameNewsPluginAlerts({ app, admin }: { app: Express; adm
     if (b.data.outdated !== undefined) setSetting('gn_alert_outdated', b.data.outdated ? '1' : '0');
     if (b.data.daily !== undefined) setSetting('gn_daily_summary', b.data.daily ? '1' : '0');
     if (b.data.dailyHour !== undefined) setSetting('gn_daily_hour', String(b.data.dailyHour));
+    if (b.data.drops !== undefined) setSetting('gn_alert_drops', b.data.drops ? '1' : '0');
     res.json(state());
   });
 }

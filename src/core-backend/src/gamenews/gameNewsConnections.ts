@@ -21,6 +21,7 @@ import { commandState, queueCommand } from './gameNewsModLog.js';
 import { writeScoped } from './gameNewsScope.js';
 import { serverLabel } from './gameNewsVars.js';
 import { lookupCountries, playerCountry } from './gameNewsPlayerGeo.js';
+import { checkDroppers, registerGameNewsInsights } from './gameNewsInsights.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS game_connections (
@@ -73,6 +74,8 @@ export function saveConnections(serverId: number, events: ConnectionEvent[], now
   db.prepare('DELETE FROM game_connections WHERE ts < ?').run(now - KEEP_MS);
 
   if (!events.some((e) => e.kind === 'leave' && /^timeout/i.test(e.reason))) return false;
+  // a player who drops far more often than the others: his own connection (told once a week per player)
+  try { checkDroppers(serverId, now); } catch { /* only a note for the administrators */ }
   const n = (db.prepare("SELECT COUNT(*) AS n FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ?").get(serverId, now - TIMEOUT_WINDOW_MS) as { n: number }).n;
   if (n < TIMEOUT_ALERT_COUNT) return false;
   return alertOnce(`timeout:${serverId}`, now, () => {
@@ -117,6 +120,7 @@ export function registerGameNewsConnections({ app, admin }: { app: Express; admi
   registerGameNewsPluginLog({ app, admin });
   registerGameNewsPluginAlerts({ app, admin });
   registerSayCheck({ app, admin });
+  registerGameNewsInsights({ app, admin });
   // the plugin: a batch of joins and departures; a field that is too long is cut, not a reason to refuse the batch
   const cut = (n: number) => z.string().max(2000).transform((s) => s.slice(0, n));
   app.post('/api/game-news/connections', (req, res) => {

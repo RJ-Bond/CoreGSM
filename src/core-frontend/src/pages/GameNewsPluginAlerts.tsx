@@ -4,14 +4,14 @@ import { IconBell } from '../components/GameNewsIcons';
 import { t, useI18n } from '../i18n';
 import { Switch, errText, toast } from '../ui';
 
-interface AlertState { silentMin: number; outdated: boolean; choices: number[]; daily: boolean; dailyHour: number }
+interface AlertState { silentMin: number; outdated: boolean; choices: number[]; daily: boolean; dailyHour: number; drops?: boolean }
 
 /** what the administrators are told about the plugins themselves: a silent one, an old one (to the service channel) */
 export function PluginAlertsCard() {
   useI18n();
   const [s, setS] = useState<AlertState | null>(null);
   useEffect(() => { void api<AlertState>('/game-news/plugin-alerts').then(setS).catch(() => undefined); }, []);
-  const save = async (patch: Partial<Pick<AlertState, 'silentMin' | 'outdated' | 'daily' | 'dailyHour'>>) => {
+  const save = async (patch: Partial<Pick<AlertState, 'silentMin' | 'outdated' | 'daily' | 'dailyHour' | 'drops'>>) => {
     try { setS(await api<AlertState>('/game-news/plugin-alerts', 'PUT', patch)); toast(t('al.saved')); } catch (e) { toast(errText(e), 'err'); }
   };
   if (!s) return <div className="skeleton h-24 rounded-2xl" aria-busy="true" />;
@@ -46,6 +46,10 @@ export function PluginAlertsCard() {
           </select>
         </label>
       )}
+      <label className="flex flex-wrap items-center justify-between gap-3">
+        <span className="min-w-0 flex-1 basis-60 font-bold">{t('gn.pa.drops')}<span className="block text-sm font-semibold text-mute">{t('gn.pa.dropsHint')}</span></span>
+        <Switch checked={s.drops !== false} onChange={(v) => void save({ drops: v })} aria-label={t('gn.pa.drops')} />
+      </label>
     </section>
   );
 }

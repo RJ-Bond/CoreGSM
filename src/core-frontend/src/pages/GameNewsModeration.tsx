@@ -8,6 +8,7 @@ import { errText, toast, usePoll } from '../ui';
 import { EmptyState, SubTabs } from './GameNewsUi';
 import { ConnectionsSection } from './GameNewsConnections';
 import { MetricsSection } from './GameNewsMetrics';
+import { InsightsSection } from './GameNewsInsights';
 
 const FILTERS = ['all', 'kick', 'ban', 'warn', 'unban'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -119,6 +120,8 @@ export function ModerationTab() {
       </section>
 
       <ConnectionsSection player={player} onPick={setPlayer} />
+
+      <InsightsSection />
 
       <MetricsSection />
     </div>
