@@ -5336,6 +5336,10 @@ const en: Record<keyof typeof ru, string> = {
   'gn.pf.dropsAvg': "{n} for an average player",
   'gn.pf.dropsMore': "Far more drops than the others: most likely the internet or the route of the player himself.",
   'gn.pf.causes': "Causes of the drops",
+  'gn.in.out.down': "🛰️ The panel could not reach the server either at that moment — the network of the server or the host was lost.",
+  'gn.in.out.slow': "🛰️ The ping of the panel to the server grew to {ping} ms (usually {usual} ms) — trouble in the network of the host.",
+  'gn.in.out.ok': "🛰️ The panel saw the server as usual{ping} — the server and its network were fine, the drop was on the way from the players.",
+  'gn.in.out.pingOk': " (ping {n} ms)",
 };
 
 export default en;

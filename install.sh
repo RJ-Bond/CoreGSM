@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="851c3d34b4a7"
+COREGSM_BUILD="3d411d73553b"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.93"
+COREGSM_VERSION="1.2.94"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -26237,7 +26237,7 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
+import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
 
@@ -26259,7 +26259,7 @@ const serverOf = (q: unknown): number => {
 };
 
 /** what is kept about a server between `from` and `to`: its timeouts, the notes of the plugin around them and its points */
-function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[] } {
+function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[]; polls: PollRow[] } {
   const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? AND ts < ? ORDER BY ts").all(serverId, from, to) as TimeoutRow[];
   let notes: NoteRow[] = [];
   try {
@@ -26269,19 +26269,26 @@ function sourcesOf(serverId: number, from: number, to: number): { timeouts: Time
   try {
     metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to + 6 * 60_000) as MetricRow[];
   } catch { /* no points */ }
-  return { timeouts, notes, metrics };
+  // the polls of the panel itself (from outside), an hour before for the usual ping; only while there are timeouts to look at
+  let polls: PollRow[] = [];
+  if (timeouts.length) {
+    try {
+      polls = db.prepare('SELECT ts, online, ping FROM history WHERE server_id = ? AND ts >= ? AND ts < ? AND maint = 0 ORDER BY ts').all(serverId, from - 3_600_000, to + 120_000) as PollRow[];
+    } catch { /* an older database */ }
+  }
+  return { timeouts, notes, metrics, polls };
 }
 
 /** the verdicts of the outages of a server in a period (the daily summary) */
 export function causesOf(serverId: number, from: number, to: number): Record<Verdict, number> {
   const s = sourcesOf(serverId, from, to);
-  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics));
+  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics, s.polls));
 }
 
 export function outagesReport(serverId: number, hours: number, now = Date.now()) {
   const from = now - hours * H;
-  const { timeouts, notes, metrics } = sourcesOf(serverId, from, now + 1);
-  const list = outagesOf(timeouts, notes, metrics);
+  const { timeouts, notes, metrics, polls } = sourcesOf(serverId, from, now + 1);
+  const list = outagesOf(timeouts, notes, metrics, polls);
   // a lane of the timeline: one mark per note; the players of the plugin, at most 300 points
   const step = Math.max(1, Math.ceil(metrics.length / 300));
   return {
@@ -26379,7 +26386,7 @@ export function playerReport(nick: string, now = Date.now()) {
   const causes = verdictCounts([]);
   for (const sid of servers) {
     const s = sourcesOf(sid, from, now + 1);
-    for (const o of outagesOf(s.timeouts, s.notes, s.metrics)) {
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics, s.polls)) {
       if (timeouts.some((t) => t.server_id === sid && t.ts >= o.from && t.ts <= o.to)) causes[o.verdict]++;
     }
   }
@@ -26425,6 +26432,40 @@ __COREGSM_EOF__
 export interface TimeoutRow { ts: number; nick: string; platform_id: string; ping: string; country: string }
 export interface NoteRow { ts: number; kind: string; text: string }
 export interface MetricRow { ts: number; worst_ms: number; mem_mb: number; players: number; freezes: number }
+/** a poll of the panel itself (GameDig, from outside the game server): did it answer, and its ping */
+export interface PollRow { ts: number; online: number; ping: number | null }
+
+/** what the panel saw from outside around an outage */
+export interface Outside {
+  /** down: the server did not answer the panel either; slow: it answered with a ping far above the usual; ok: as usual */
+  state: 'down' | 'slow' | 'ok';
+  /** the worst ping of the panel around the outage, and the usual one of the hour before (ms) */
+  ping: number | null;
+  usual: number | null;
+}
+
+const median = (xs: number[]): number | null => {
+  if (xs.length === 0) return null;
+  const v = [...xs].sort((a, b) => a - b);
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+};
+
+/**
+ * The polls of the panel around an outage (90 s before the first timeout to 60 s after the last) against the hour before.
+ * null when the panel has no polls there (it was off, or the server is not polled).
+ */
+export function outsideOf(polls: PollRow[], from: number, to: number): Outside | null {
+  const near = polls.filter((p) => p.ts >= from - 90_000 && p.ts <= to + 60_000);
+  if (near.length === 0) return null;
+  const before = polls.filter((p) => p.ts >= from - 3_600_000 && p.ts < from - 90_000 && p.online && p.ping != null).map((p) => p.ping as number);
+  const usual = median(before);
+  const pings = near.filter((p) => p.online && p.ping != null).map((p) => p.ping as number);
+  const worst = pings.length ? Math.max(...pings) : null;
+  if (near.some((p) => !p.online)) return { state: 'down', ping: worst, usual };
+  if (worst != null && usual != null && worst >= usual * 2 + 50) return { state: 'slow', ping: worst, usual };
+  return { state: 'ok', ping: worst, usual };
+}
 
 export type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
 export interface Outage {
@@ -26435,6 +26476,8 @@ export interface Outage {
   notes: { ts: number; kind: string; text: string }[];
   /** the longest frame of the server around it, ms (-1: no points) */
   worstMs: number;
+  /** what the panel saw from outside at that moment (null: no polls) */
+  outside: Outside | null;
 }
 
 /** timeouts this close to each other are one outage */
@@ -26455,7 +26498,7 @@ export function pingGrew(ping: string): boolean {
   return max >= 2.5 * Number(usual[1]) && max >= 250;
 }
 
-export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: MetricRow[]): Outage[] {
+export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: MetricRow[], polls: PollRow[] = []): Outage[] {
   const list = [...timeouts].sort((a, b) => a.ts - b.ts);
   const groups: TimeoutRow[][] = [];
   for (const t of list) {
@@ -26471,15 +26514,17 @@ export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: Met
     const worstMs = pts.length ? Math.max(...pts.map((m) => m.worst_ms)) : -1;
     const has = (re: RegExp, kind?: string) => near.some((n) => (!kind || n.kind === kind) && re.test(n.text));
     const froze = near.some((n) => n.kind === 'freeze') || has(/^ПРОЦЕСС СТОЯЛ/) || worstMs >= FREEZE_MS;
+    const outside = outsideOf(polls, from, to);
     let verdict: Verdict;
     if (froze && near.some((n) => n.kind === 'save')) verdict = 'save';
     else if (froze) verdict = 'freeze';
-    else if (has(/^СЕТЬ СЕРВЕРА/)) verdict = 'net';
+    // the panel could not reach the server either (or the plugin saw its network go): the network of the server or the host
+    else if (has(/^СЕТЬ СЕРВЕРА/) || (outside?.state === 'down' && g.length >= 2)) verdict = 'net';
     else if (has(/^ПИНГ ВЫРОС СРАЗУ/)) verdict = 'ping_all';
     else if (g.length >= 3) verdict = 'route';
     else if (g.some((t) => pingGrew(t.ping))) verdict = 'player_ping';
     else verdict = 'player';
-    return { from, to, players: g.map((t) => ({ nick: t.nick || t.platform_id, country: t.country, ping: t.ping })), verdict, notes: near.map((n) => ({ ts: n.ts, kind: n.kind, text: n.text })), worstMs };
+    return { from, to, players: g.map((t) => ({ nick: t.nick || t.platform_id, country: t.country, ping: t.ping })), verdict, notes: near.map((n) => ({ ts: n.ts, kind: n.kind, text: n.text })), worstMs, outside };
   });
 }
 
@@ -156587,6 +156632,10 @@ const en: Record<keyof typeof ru, string> = {
   'gn.pf.dropsAvg': "{n} for an average player",
   'gn.pf.dropsMore': "Far more drops than the others: most likely the internet or the route of the player himself.",
   'gn.pf.causes': "Causes of the drops",
+  'gn.in.out.down': "🛰️ The panel could not reach the server either at that moment — the network of the server or the host was lost.",
+  'gn.in.out.slow': "🛰️ The ping of the panel to the server grew to {ping} ms (usually {usual} ms) — trouble in the network of the host.",
+  'gn.in.out.ok': "🛰️ The panel saw the server as usual{ping} — the server and its network were fine, the drop was on the way from the players.",
+  'gn.in.out.pingOk': " (ping {n} ms)",
 };
 
 export default en;
@@ -162266,6 +162315,10 @@ const ru = {
   'gn.pf.dropsAvg': "у среднего игрока {n}",
   'gn.pf.dropsMore': "Обрывов заметно больше, чем у остальных: скорее всего, дело в интернете или маршруте самого игрока.",
   'gn.pf.causes': "Причины обрывов",
+  'gn.in.out.down': "🛰️ Панель в это время тоже не достучалась до сервера — пропадала сеть сервера или хостера.",
+  'gn.in.out.slow': "🛰️ Пинг панели до сервера вырос до {ping} мс (обычно {usual} мс) — проблемы сети хостера.",
+  'gn.in.out.ok': "🛰️ Панель видела сервер как обычно{ping} — сам сервер и его сеть были в порядке, обрыв на пути от игроков.",
+  'gn.in.out.pingOk': " (пинг {n} мс)",
 };
 
 export default ru;
@@ -168949,7 +169002,14 @@ import { usePoll } from '../ui';
 import { EmptyState } from './GameNewsUi';
 
 type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
-interface Outage { from: number; to: number; players: { nick: string; country: string; ping: string }[]; verdict: Verdict; notes: { ts: number; kind: string; text: string }[]; worstMs: number }
+interface Outside { state: 'down' | 'slow' | 'ok'; ping: number | null; usual: number | null }
+interface Outage { from: number; to: number; players: { nick: string; country: string; ping: string }[]; verdict: Verdict; notes: { ts: number; kind: string; text: string }[]; worstMs: number; outside?: Outside | null }
+
+/** what the panel itself saw from outside at the moment of an outage */
+const outsideText = (o: Outside): string =>
+  o.state === 'down' ? t('gn.in.out.down')
+    : o.state === 'slow' ? t('gn.in.out.slow', { ping: o.ping ?? '?', usual: o.usual ?? '?' })
+      : t('gn.in.out.ok', { ping: o.ping != null ? t('gn.in.out.pingOk', { n: o.ping }) : '' });
 interface OutagesReport {
   from: number; to: number; outages: Outage[]; counts: Record<Verdict, number>; timeouts: number;
   lanes: { timeouts: number[]; freezes: number[]; saves: number[]; net: number[] };
@@ -169034,6 +169094,7 @@ function Outages({ server }: { server: number }) {
                 {o.worstMs >= 1000 && <span className="text-xs font-semibold text-mute">· {t('gn.in.worst', { s: (o.worstMs / 1000).toFixed(1) })}</span>}
               </div>
               <p className="text-sm text-mute">{t(`gn.in.h.${o.verdict}` as 'gn.in.h.save')}</p>
+              {o.outside && <p className={`text-sm font-semibold ${o.outside.state === 'ok' ? 'text-mute' : 'text-warn'}`}>{outsideText(o.outside)}</p>}
               {o.notes.length > 0 && (
                 <ul className="space-y-0.5 text-xs font-semibold text-mute">
                   {o.notes.slice(0, 4).map((n, i) => <li key={i} className="wrap-break-word"><span className="tabular-nums">{clock(n.ts)}</span> {n.text}</li>)}

@@ -6,7 +6,14 @@ import { usePoll } from '../ui';
 import { EmptyState } from './GameNewsUi';
 
 type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
-interface Outage { from: number; to: number; players: { nick: string; country: string; ping: string }[]; verdict: Verdict; notes: { ts: number; kind: string; text: string }[]; worstMs: number }
+interface Outside { state: 'down' | 'slow' | 'ok'; ping: number | null; usual: number | null }
+interface Outage { from: number; to: number; players: { nick: string; country: string; ping: string }[]; verdict: Verdict; notes: { ts: number; kind: string; text: string }[]; worstMs: number; outside?: Outside | null }
+
+/** what the panel itself saw from outside at the moment of an outage */
+const outsideText = (o: Outside): string =>
+  o.state === 'down' ? t('gn.in.out.down')
+    : o.state === 'slow' ? t('gn.in.out.slow', { ping: o.ping ?? '?', usual: o.usual ?? '?' })
+      : t('gn.in.out.ok', { ping: o.ping != null ? t('gn.in.out.pingOk', { n: o.ping }) : '' });
 interface OutagesReport {
   from: number; to: number; outages: Outage[]; counts: Record<Verdict, number>; timeouts: number;
   lanes: { timeouts: number[]; freezes: number[]; saves: number[]; net: number[] };
@@ -91,6 +98,7 @@ function Outages({ server }: { server: number }) {
                 {o.worstMs >= 1000 && <span className="text-xs font-semibold text-mute">· {t('gn.in.worst', { s: (o.worstMs / 1000).toFixed(1) })}</span>}
               </div>
               <p className="text-sm text-mute">{t(`gn.in.h.${o.verdict}` as 'gn.in.h.save')}</p>
+              {o.outside && <p className={`text-sm font-semibold ${o.outside.state === 'ok' ? 'text-mute' : 'text-warn'}`}>{outsideText(o.outside)}</p>}
               {o.notes.length > 0 && (
                 <ul className="space-y-0.5 text-xs font-semibold text-mute">
                   {o.notes.slice(0, 4).map((n, i) => <li key={i} className="wrap-break-word"><span className="tabular-nums">{clock(n.ts)}</span> {n.text}</li>)}

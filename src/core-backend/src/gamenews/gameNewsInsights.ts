@@ -12,7 +12,7 @@ import { db, getSetting } from '../db.js';
 import { systemTarget } from '../alerts/alertRoute.js';
 import { alertSettings, enqueueAlert } from '../alerts/alerts.js';
 import { localParts, zonedTime } from '../admin/localTime.js';
-import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
+import { cohorts, droppers, memoryTrend, outagesOf, usualPing, verdictCounts, type ConnRow, type MetricRow, type NoteRow, type PollRow, type TimeoutRow, type Verdict } from './gameNewsInsightsLogic.js';
 import { flagOf } from './gameNewsPlayerGeo.js';
 import { panelTz, serverLabel } from './gameNewsVars.js';
 
@@ -34,7 +34,7 @@ const serverOf = (q: unknown): number => {
 };
 
 /** what is kept about a server between `from` and `to`: its timeouts, the notes of the plugin around them and its points */
-function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[] } {
+function sourcesOf(serverId: number, from: number, to: number): { timeouts: TimeoutRow[]; notes: NoteRow[]; metrics: MetricRow[]; polls: PollRow[] } {
   const timeouts = db.prepare("SELECT ts, nick, platform_id, ping, country FROM game_connections WHERE server_id = ? AND kind = 'leave' AND reason LIKE 'Timeout%' AND ts >= ? AND ts < ? ORDER BY ts").all(serverId, from, to) as TimeoutRow[];
   let notes: NoteRow[] = [];
   try {
@@ -44,19 +44,26 @@ function sourcesOf(serverId: number, from: number, to: number): { timeouts: Time
   try {
     metrics = db.prepare('SELECT ts, worst_ms, mem_mb, players, freezes FROM server_metrics WHERE server_id = ? AND ts >= ? AND ts < ? ORDER BY ts').all(serverId, from, to + 6 * 60_000) as MetricRow[];
   } catch { /* no points */ }
-  return { timeouts, notes, metrics };
+  // the polls of the panel itself (from outside), an hour before for the usual ping; only while there are timeouts to look at
+  let polls: PollRow[] = [];
+  if (timeouts.length) {
+    try {
+      polls = db.prepare('SELECT ts, online, ping FROM history WHERE server_id = ? AND ts >= ? AND ts < ? AND maint = 0 ORDER BY ts').all(serverId, from - 3_600_000, to + 120_000) as PollRow[];
+    } catch { /* an older database */ }
+  }
+  return { timeouts, notes, metrics, polls };
 }
 
 /** the verdicts of the outages of a server in a period (the daily summary) */
 export function causesOf(serverId: number, from: number, to: number): Record<Verdict, number> {
   const s = sourcesOf(serverId, from, to);
-  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics));
+  return verdictCounts(outagesOf(s.timeouts, s.notes, s.metrics, s.polls));
 }
 
 export function outagesReport(serverId: number, hours: number, now = Date.now()) {
   const from = now - hours * H;
-  const { timeouts, notes, metrics } = sourcesOf(serverId, from, now + 1);
-  const list = outagesOf(timeouts, notes, metrics);
+  const { timeouts, notes, metrics, polls } = sourcesOf(serverId, from, now + 1);
+  const list = outagesOf(timeouts, notes, metrics, polls);
   // a lane of the timeline: one mark per note; the players of the plugin, at most 300 points
   const step = Math.max(1, Math.ceil(metrics.length / 300));
   return {
@@ -154,7 +161,7 @@ export function playerReport(nick: string, now = Date.now()) {
   const causes = verdictCounts([]);
   for (const sid of servers) {
     const s = sourcesOf(sid, from, now + 1);
-    for (const o of outagesOf(s.timeouts, s.notes, s.metrics)) {
+    for (const o of outagesOf(s.timeouts, s.notes, s.metrics, s.polls)) {
       if (timeouts.some((t) => t.server_id === sid && t.ts >= o.from && t.ts <= o.to)) causes[o.verdict]++;
     }
   }

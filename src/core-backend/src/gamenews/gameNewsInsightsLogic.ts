@@ -10,6 +10,40 @@
 export interface TimeoutRow { ts: number; nick: string; platform_id: string; ping: string; country: string }
 export interface NoteRow { ts: number; kind: string; text: string }
 export interface MetricRow { ts: number; worst_ms: number; mem_mb: number; players: number; freezes: number }
+/** a poll of the panel itself (GameDig, from outside the game server): did it answer, and its ping */
+export interface PollRow { ts: number; online: number; ping: number | null }
+
+/** what the panel saw from outside around an outage */
+export interface Outside {
+  /** down: the server did not answer the panel either; slow: it answered with a ping far above the usual; ok: as usual */
+  state: 'down' | 'slow' | 'ok';
+  /** the worst ping of the panel around the outage, and the usual one of the hour before (ms) */
+  ping: number | null;
+  usual: number | null;
+}
+
+const median = (xs: number[]): number | null => {
+  if (xs.length === 0) return null;
+  const v = [...xs].sort((a, b) => a - b);
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+};
+
+/**
+ * The polls of the panel around an outage (90 s before the first timeout to 60 s after the last) against the hour before.
+ * null when the panel has no polls there (it was off, or the server is not polled).
+ */
+export function outsideOf(polls: PollRow[], from: number, to: number): Outside | null {
+  const near = polls.filter((p) => p.ts >= from - 90_000 && p.ts <= to + 60_000);
+  if (near.length === 0) return null;
+  const before = polls.filter((p) => p.ts >= from - 3_600_000 && p.ts < from - 90_000 && p.online && p.ping != null).map((p) => p.ping as number);
+  const usual = median(before);
+  const pings = near.filter((p) => p.online && p.ping != null).map((p) => p.ping as number);
+  const worst = pings.length ? Math.max(...pings) : null;
+  if (near.some((p) => !p.online)) return { state: 'down', ping: worst, usual };
+  if (worst != null && usual != null && worst >= usual * 2 + 50) return { state: 'slow', ping: worst, usual };
+  return { state: 'ok', ping: worst, usual };
+}
 
 export type Verdict = 'save' | 'freeze' | 'net' | 'ping_all' | 'route' | 'player_ping' | 'player';
 export interface Outage {
@@ -20,6 +54,8 @@ export interface Outage {
   notes: { ts: number; kind: string; text: string }[];
   /** the longest frame of the server around it, ms (-1: no points) */
   worstMs: number;
+  /** what the panel saw from outside at that moment (null: no polls) */
+  outside: Outside | null;
 }
 
 /** timeouts this close to each other are one outage */
@@ -40,7 +76,7 @@ export function pingGrew(ping: string): boolean {
   return max >= 2.5 * Number(usual[1]) && max >= 250;
 }
 
-export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: MetricRow[]): Outage[] {
+export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: MetricRow[], polls: PollRow[] = []): Outage[] {
   const list = [...timeouts].sort((a, b) => a.ts - b.ts);
   const groups: TimeoutRow[][] = [];
   for (const t of list) {
@@ -56,15 +92,17 @@ export function outagesOf(timeouts: TimeoutRow[], notes: NoteRow[], metrics: Met
     const worstMs = pts.length ? Math.max(...pts.map((m) => m.worst_ms)) : -1;
     const has = (re: RegExp, kind?: string) => near.some((n) => (!kind || n.kind === kind) && re.test(n.text));
     const froze = near.some((n) => n.kind === 'freeze') || has(/^ПРОЦЕСС СТОЯЛ/) || worstMs >= FREEZE_MS;
+    const outside = outsideOf(polls, from, to);
     let verdict: Verdict;
     if (froze && near.some((n) => n.kind === 'save')) verdict = 'save';
     else if (froze) verdict = 'freeze';
-    else if (has(/^СЕТЬ СЕРВЕРА/)) verdict = 'net';
+    // the panel could not reach the server either (or the plugin saw its network go): the network of the server or the host
+    else if (has(/^СЕТЬ СЕРВЕРА/) || (outside?.state === 'down' && g.length >= 2)) verdict = 'net';
     else if (has(/^ПИНГ ВЫРОС СРАЗУ/)) verdict = 'ping_all';
     else if (g.length >= 3) verdict = 'route';
     else if (g.some((t) => pingGrew(t.ping))) verdict = 'player_ping';
     else verdict = 'player';
-    return { from, to, players: g.map((t) => ({ nick: t.nick || t.platform_id, country: t.country, ping: t.ping })), verdict, notes: near.map((n) => ({ ts: n.ts, kind: n.kind, text: n.text })), worstMs };
+    return { from, to, players: g.map((t) => ({ nick: t.nick || t.platform_id, country: t.country, ping: t.ping })), verdict, notes: near.map((n) => ({ ts: n.ts, kind: n.kind, text: n.text })), worstMs, outside };
   });
 }
 

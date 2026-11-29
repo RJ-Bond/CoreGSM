@@ -85,3 +85,23 @@ describe('the words of the causes and the usual ping', () => {
     assert.equal(L.usualPing(['']), null);
   });
 });
+
+describe('the server seen from outside (the polls of the panel)', () => {
+  const polls = (from: number, n: number, ping: number, online = 1) => Array.from({ length: n }, (_, i) => ({ ts: from + i * 30_000, online, ping: online ? ping : null }));
+  it('down, slow or as usual against the hour before', () => {
+    const hour = polls(T - H, 110, 40);
+    assert.equal(L.outsideOf([...hour, ...polls(T - 30_000, 3, 0, 0)], T, T + 5000)?.state, 'down');
+    assert.deepEqual(L.outsideOf([...hour, ...polls(T - 30_000, 3, 400)], T, T + 5000), { state: 'slow', ping: 400, usual: 40 });
+    assert.equal(L.outsideOf([...hour, ...polls(T - 30_000, 3, 45)], T, T + 5000)?.state, 'ok');
+    assert.equal(L.outsideOf([], T, T), null);
+  });
+  it('several at once while the panel could not reach the server either: the network of the server', () => {
+    const p = [...polls(T - H, 110, 40), ...polls(T - 30_000, 3, 0, 0)];
+    const [o] = L.outagesOf([to(T, 'a'), to(T + 2000, 'b'), to(T + 4000, 'c')], [], [], p);
+    assert.equal(o.verdict, 'net');
+    assert.equal(o.outside?.state, 'down');
+    const [r] = L.outagesOf([to(T, 'a'), to(T + 2000, 'b'), to(T + 4000, 'c')], [], [], [...polls(T - H, 110, 40), ...polls(T - 30_000, 3, 42)]);
+    assert.equal(r.verdict, 'route');
+    assert.equal(r.outside?.state, 'ok');
+  });
+});
