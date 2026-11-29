@@ -1020,6 +1020,34 @@ screen_status() {
   case "${k,,}" in д|d) cmd_doctor; pause ;; esac
 }
 
+# What the panel cannot free from inside its container: the build cache and old images of Docker, the system journal, the apt
+# cache. The data of the panel, the running images and the copies kept for a rollback stay as they are.
+disk_free_bytes() { df -PB1 "${APP_DIR:-/}" 2>/dev/null | awk 'NR==2 {print $4}'; }
+cmd_clean() {
+  need_root
+  title "Освобождаю место"
+  local before after
+  before="$(disk_free_bytes)"
+  if command -v docker >/dev/null 2>&1; then
+    spin "Кеш сборки Docker" docker builder prune -af
+    spin "Неиспользуемые образы Docker" docker image prune -f
+  fi
+  command -v journalctl >/dev/null 2>&1 && spin "Системный журнал (оставляю 200 МБ)" journalctl --vacuum-size=200M
+  command -v apt-get >/dev/null 2>&1 && spin "Кеш пакетов apt" apt-get clean
+  # the copies of the host command beyond the newest $KEEP_BACKUPS of each kind (as after every backup)
+  local pat
+  for pat in 'coregsm-[0-9]*.tgz' 'coregsm-auto-*.tgz' 'coregsm-pre-update-*.tgz' 'coregsm-before-restore-*.tgz'; do
+    ls -1t "$BACKUPS"/$pat 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
+  done
+  after="$(disk_free_bytes)"
+  if [ -n "$before" ] && [ -n "$after" ]; then
+    ok "Освобождено $(( (after - before) / 1048576 )) МБ, свободно $(( after / 1073741824 )) ГБ"
+  else
+    ok "Готово"
+  fi
+  dim "Бэкапы панели и картинки чистятся в панели: «Система» → «Место на диске»"
+}
+
 usage() {
   cat << 'HELP'
   coregsm                     меню управления
@@ -1030,6 +1058,7 @@ usage() {
   coregsm logs [сервис]       журналы (backend, bot, nginx-proxy)
   coregsm start|stop|restart  управление контейнерами
   coregsm backup              создать резервную копию
+  coregsm clean               освободить место (кеш Docker, журналы, лишние копии)
   coregsm restore [файл]      восстановить из копии
   coregsm domain              сменить домен или IP
   coregsm reset-password      сбросить пароль администратора
@@ -1049,6 +1078,7 @@ main() {
     logs) cmd_logs "$@" ;;
     start|stop|restart) need_root; cmd_power "$cmd" ;;
     backup) need_root; cmd_backup "$@" ;;
+    clean) cmd_clean ;;
     restore) need_root; cmd_restore "$@" ;;
     domain) need_root; need_installed; change_domain ;;
     reset-password) need_root; cmd_reset_password ;;

@@ -5,6 +5,7 @@ import { registerAlertChannels } from './alerts/alertChannels.js';
 import { admin, allow, auth, type AuthedRequest, avatarUrl, internal, isStaff, publicPanel, rateLimit, registrationOpen, staff, userFromToken, type UserFull, viewer } from './security/auth.js';
 import { customAvatarUrl, registerAvatars } from './images/avatars.js';
 import { registerBackups, startBackupTimer, stopBackups } from './admin/backup.js';
+import { registerDiskUsage } from './admin/diskUsage.js';
 import { bot, channelInfo } from './discord/botState.js';
 import { APP_VERSION, APP_VERSION_NAME, POLL_MS, PORT, SETUP_TOKEN } from './config.js';
 import { registerCovers } from './images/covers.js';
@@ -232,6 +233,7 @@ registerNickStatus({ app, auth, userId: (req) => (req as AuthedRequest).user!.id
 registerCovers({ app, admin: allow('servers') });
 registerOps({ app, admin, getBot: () => bot.status, guildCount: () => bot.guilds.length, version: APP_VERSION, versionName: APP_VERSION_NAME, pollMs: POLL_MS, publicBase });
 registerBackups({ app, admin });
+registerDiskUsage({ app, admin });
 registerMaintenance({ app, admin: allow('maintenance'), viewer });
 registerStatusNotes({ app, admin: allow('maintenance') });
 registerGameNews({ app, admin });

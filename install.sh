@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="a96f8e406481"
+COREGSM_BUILD="68f4dfaf34e0"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.85"
+COREGSM_VERSION="1.2.86"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -15936,6 +15936,163 @@ export function startDbMaintenance(): void {
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-backend/src/admin"
+  cat > "$APP_DIR/core-backend/src/admin/diskUsage.ts" << '__COREGSM_EOF__'
+/**
+ * «Место на диске»: what takes the disk of the panel and what can be freed in one click.
+ * The panel sees its data folder only (the database, its backups, the pictures of news, avatars, banners); the rest of the disk is
+ * the system, Docker (images and the build cache) and the copies of the host command — those are freed on the server with
+ * `sudo coregsm clean`, the page says how much is there.
+ * Freed here, always safe: the leftovers of a backup, check or restore that broke off (.backup-stage-*, .verify-stage-*,
+ * .restore-*), the database kept before the last restore (coregsm.db.before-restore, after a day) and the backups of the panel
+ * beyond the newest N.
+ */
+import type { Express, RequestHandler } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { DATA_DIR } from '../db.js';
+import { log } from '../logger.js';
+import { BACKUP_DIR, listBackups } from './backup.js';
+
+const DAY = 86_400_000;
+const LEFTOVER = /^\.(backup-stage|verify-stage|restore-stage|restore-dec|restore-upload)-/;
+const BEFORE_RESTORE = 'coregsm.db.before-restore';
+
+/** the size of a file or a folder (all inside it); 0 when it is gone */
+export function sizeOf(p: string): number {
+  try {
+    const st = fs.lstatSync(p);
+    if (!st.isDirectory()) return st.size;
+    let n = 0;
+    for (const f of fs.readdirSync(p)) n += sizeOf(path.join(p, f));
+    return n;
+  } catch {
+    return 0;
+  }
+}
+
+export interface DiskPart { key: string; bytes: number }
+export interface DiskReport {
+  free: number | null;
+  total: number | null;
+  /** the data folder of the panel, by part, biggest first */
+  parts: DiskPart[];
+  dataBytes: number;
+  /** what is on the disk outside the data folder: system, Docker, host copies */
+  outside: number | null;
+  /** what the page can free now */
+  leftovers: { bytes: number; n: number };
+  beforeRestore: { bytes: number; at: number } | null;
+  backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+}
+
+const ageOf = (p: string, now: number): number => {
+  try { return now - fs.statSync(p).mtimeMs; } catch { return 0; }
+};
+
+/** the part of the data folder a name belongs to */
+export function partOf(name: string): string {
+  if (/^coregsm\.db(-wal|-shm)?$/.test(name)) return 'db';
+  if (name === 'backups') return 'backups';
+  if (name === 'news') return 'news';
+  if (name === 'avatars' || name === 'banners') return 'profiles';
+  if (name === 'games') return 'games';
+  if (LEFTOVER.test(name) || name === BEFORE_RESTORE || name === 'restore-pending') return 'leftovers';
+  return 'other';
+}
+
+export function diskReport(dir = DATA_DIR, now = Date.now()): DiskReport {
+  const parts = new Map<string, number>();
+  let leftoverBytes = 0, leftoverN = 0;
+  let beforeRestore: DiskReport['beforeRestore'] = null;
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir); } catch { /* no folder: nothing */ }
+  for (const name of names) {
+    const p = path.join(dir, name);
+    const bytes = sizeOf(p);
+    const part = partOf(name);
+    parts.set(part, (parts.get(part) ?? 0) + bytes);
+    // only what the cleaning would take: a stage younger than an hour may be a backup running right now
+    if (LEFTOVER.test(name) && ageOf(p, now) >= 3_600_000) { leftoverBytes += bytes; leftoverN++; }
+    if (name === BEFORE_RESTORE) {
+      let at = now;
+      try { at = fs.statSync(p).mtimeMs; } catch { /* keep now */ }
+      beforeRestore = { bytes, at };
+    }
+  }
+  let free: number | null = null, total: number | null = null;
+  try {
+    const st = fs.statfsSync(dir);
+    free = Number(st.bavail) * Number(st.bsize);
+    total = Number(st.blocks) * Number(st.bsize);
+  } catch { /* unknown */ }
+  const dataBytes = [...parts.values()].reduce((a, b) => a + b, 0);
+  const items = dir === DATA_DIR ? listBackups().map((b) => ({ name: b.name, size: b.size, createdAt: b.createdAt })) : [];
+  return {
+    free, total,
+    parts: [...parts].map(([key, bytes]) => ({ key, bytes })).filter((p) => p.bytes > 0).sort((a, b) => b.bytes - a.bytes),
+    dataBytes,
+    // the used space of the whole disk minus the data folder (blocks may differ a bit from the sizes of files: never below 0)
+    outside: free != null && total != null ? Math.max(0, total - free - dataBytes) : null,
+    leftovers: { bytes: leftoverBytes, n: leftoverN },
+    beforeRestore,
+    backups: { n: items.length, bytes: items.reduce((a, b) => a + b.size, 0), items },
+  };
+}
+
+/** the backups that go when only the newest `keep` stay (all kinds together, newest first) */
+export function backupsBeyond<T extends { createdAt: number }>(items: T[], keep: number): T[] {
+  return [...items].sort((a, b) => b.createdAt - a.createdAt).slice(Math.max(0, keep));
+}
+
+export interface CleanAsk { leftovers?: boolean; beforeRestore?: boolean; keepBackups?: number }
+
+/** frees what was asked; the bytes freed and what was removed */
+export function cleanDisk(ask: CleanAsk, dir = DATA_DIR, now = Date.now()): { freed: number; removed: string[] } {
+  const removed: string[] = [];
+  let freed = 0;
+  const rm = (p: string) => {
+    const bytes = sizeOf(p);
+    fs.rmSync(p, { recursive: true, force: true });
+    freed += bytes;
+    removed.push(path.basename(p));
+  };
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir); } catch { /* nothing */ }
+  // a stage younger than an hour may belong to a backup that runs right now
+  if (ask.leftovers) for (const name of names) {
+    if (!LEFTOVER.test(name)) continue;
+    const p = path.join(dir, name);
+    if (ageOf(p, now) >= 3_600_000) rm(p);
+  }
+  if (ask.beforeRestore) {
+    const p = path.join(dir, BEFORE_RESTORE);
+    try { if (now - fs.statSync(p).mtimeMs >= DAY) rm(p); } catch { /* none */ }
+  }
+  if (ask.keepBackups != null && ask.keepBackups >= 1 && dir === DATA_DIR) {
+    for (const b of backupsBeyond(listBackups(), ask.keepBackups)) rm(path.join(BACKUP_DIR, b.name));
+  }
+  return { freed, removed };
+}
+
+export function registerDiskUsage({ app, admin }: { app: Express; admin: RequestHandler }): void {
+  app.get('/api/system/disk', admin, (_req, res) => {
+    res.json(diskReport());
+  });
+  app.post('/api/system/disk/clean', admin, (req, res) => {
+    const b = z.object({ leftovers: z.boolean().optional(), beforeRestore: z.boolean().optional(), keepBackups: z.number().int().min(1).max(30).optional() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Проверьте поля' });
+    try {
+      const r = cleanDisk(b.data);
+      log.info(`disk cleaned from the panel: ${r.removed.length} items, ${Math.round(r.freed / 1048576)} MB`);
+      res.json({ ...r, report: diskReport() });
+    } catch (e) {
+      res.status(500).json({ error: `Не удалось освободить место: ${(e as Error).message}` });
+    }
+  });
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-backend/src/admin"
   cat > "$APP_DIR/core-backend/src/admin/localTime.ts" << '__COREGSM_EOF__'
 /** Weekday, hour and day of a moment in a time zone (the panel's own, for analytics and the weekly digest). */
 
@@ -18193,7 +18350,7 @@ const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
 export function diskEmbed(level: 'warn' | 'bad', free: number, total: number) {
   return {
     title: level === 'bad' ? '💾 Заканчивается место на диске' : '💾 Остаётся мало места на диске',
-    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.`,
+    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
     color: level === 'bad' ? COLORS.bad : COLORS.warn,
   };
 }
@@ -31862,6 +32019,7 @@ import { registerAlertChannels } from './alerts/alertChannels.js';
 import { admin, allow, auth, type AuthedRequest, avatarUrl, internal, isStaff, publicPanel, rateLimit, registrationOpen, staff, userFromToken, type UserFull, viewer } from './security/auth.js';
 import { customAvatarUrl, registerAvatars } from './images/avatars.js';
 import { registerBackups, startBackupTimer, stopBackups } from './admin/backup.js';
+import { registerDiskUsage } from './admin/diskUsage.js';
 import { bot, channelInfo } from './discord/botState.js';
 import { APP_VERSION, APP_VERSION_NAME, POLL_MS, PORT, SETUP_TOKEN } from './config.js';
 import { registerCovers } from './images/covers.js';
@@ -32089,6 +32247,7 @@ registerNickStatus({ app, auth, userId: (req) => (req as AuthedRequest).user!.id
 registerCovers({ app, admin: allow('servers') });
 registerOps({ app, admin, getBot: () => bot.status, guildCount: () => bot.guilds.length, version: APP_VERSION, versionName: APP_VERSION_NAME, pollMs: POLL_MS, publicBase });
 registerBackups({ app, admin });
+registerDiskUsage({ app, admin });
 registerMaintenance({ app, admin: allow('maintenance'), viewer });
 registerStatusNotes({ app, admin: allow('maintenance') });
 registerGameNews({ app, admin });
@@ -128196,6 +128355,124 @@ export function DiscordWizard({
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components"
+  cat > "$APP_DIR/core-frontend/src/components/DiskCard.tsx" << '__COREGSM_EOF__'
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { confirmDialog } from '../confirm';
+import { t, useI18n } from '../i18n';
+import { Section, toast } from '../ui';
+
+interface DiskReport {
+  free: number | null;
+  total: number | null;
+  parts: { key: string; bytes: number }[];
+  dataBytes: number;
+  outside: number | null;
+  leftovers: { bytes: number; n: number };
+  beforeRestore: { bytes: number; at: number } | null;
+  backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+}
+
+const PART = {
+  db: 'dsk.p.db', backups: 'dsk.p.backups', news: 'dsk.p.news', profiles: 'dsk.p.profiles', games: 'dsk.p.games',
+  leftovers: 'dsk.p.leftovers', other: 'dsk.p.other', outside: 'dsk.p.outside',
+} as const;
+
+export const size = (n: number | null | undefined): string => {
+  if (n == null) return '–';
+  if (n >= 1073741824) return `${(n / 1073741824).toFixed(1)} ${t('sto.gb')}`;
+  if (n >= 1048576) return `${Math.round(n / 1048576)} ${t('sto.mb')}`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+};
+
+/** the backups that go when only the newest `keep` stay */
+export const beyond = (items: { size: number; createdAt: number }[], keep: number) => [...items].sort((a, b) => b.createdAt - a.createdAt).slice(keep);
+
+/** «Место на диске»: what takes the disk (a bar by part), what can be freed in one click, and what only the server can free */
+export default function DiskCard() {
+  useI18n();
+  const [r, setR] = useState<DiskReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [leftovers, setLeftovers] = useState(true);
+  const [before, setBefore] = useState(true);
+  const [keep, setKeep] = useState(0);
+  useEffect(() => { api<DiskReport>('/system/disk').then(setR).catch(() => undefined); }, []);
+  if (!r) return null;
+
+  const dayOld = !!r.beforeRestore && Date.now() - r.beforeRestore.at >= 86_400_000;
+  const gone = keep > 0 ? beyond(r.backups.items, keep) : [];
+  const goneBytes = gone.reduce((a, b) => a + b.size, 0);
+  const total = (leftovers ? r.leftovers.bytes : 0) + (before && dayOld ? r.beforeRestore!.bytes : 0) + goneBytes;
+  const rows = [...r.parts, ...(r.outside ? [{ key: 'outside', bytes: r.outside }] : [])].sort((a, b) => b.bytes - a.bytes);
+  const used = rows.reduce((a, b) => a + b.bytes, 0) || 1;
+  const nothing = r.leftovers.n === 0 && !dayOld && r.backups.n <= 1;
+
+  const free = async () => {
+    if (!(await confirmDialog({ title: t('dsk.free.confirm', { size: size(total) }), text: goneBytes ? t('dsk.free.confirmText') : undefined, confirmLabel: t('dsk.free.btn'), danger: goneBytes > 0 }))) return;
+    setBusy(true);
+    api<{ freed: number; report: DiskReport }>('/system/disk/clean', 'POST', { leftovers, beforeRestore: before && dayOld, ...(keep > 0 ? { keepBackups: keep } : {}) })
+      .then((x) => { setR(x.report); setKeep(0); toast(t('dsk.free.done', { size: size(x.freed) })); })
+      .catch((e: Error) => toast(e.message))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Section title={t('dsk.title')} description={t('dsk.text', { free: size(r.free), total: size(r.total), data: size(r.dataBytes) })}>
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-line" role="img" aria-label={rows.map((p) => `${t(PART[p.key as keyof typeof PART] ?? 'dsk.p.other')} ${size(p.bytes)}`).join(', ')}>
+        {rows.map((p, i) => (
+          <i key={p.key} className={p.key === 'outside' ? 'bg-mute' : i % 2 ? 'bg-link' : 'bg-brand'} style={{ width: `${(p.bytes / used) * 100}%`, opacity: p.key === 'outside' ? 0.45 : 1 - i * 0.08 }} />
+        ))}
+      </div>
+      <ul className="divide-y divide-line">
+        {rows.map((p) => (
+          <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+            <span className="font-extrabold">{t(PART[p.key as keyof typeof PART] ?? 'dsk.p.other')}</span>
+            <span className="ml-auto font-black tabular-nums">{size(p.bytes)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="font-black">{t('dsk.free.title')}</h3>
+      {nothing ? (
+        <p className="text-sm font-semibold text-mute">{t('dsk.free.nothing')}</p>
+      ) : (
+        <div className="space-y-2">
+          {r.leftovers.n > 0 && (
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={leftovers} onChange={(e) => setLeftovers(e.target.checked)} />
+              {t('dsk.free.leftovers', { n: r.leftovers.n, size: size(r.leftovers.bytes) })}
+            </label>
+          )}
+          {dayOld && (
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={before} onChange={(e) => setBefore(e.target.checked)} />
+              {t('dsk.free.before', { size: size(r.beforeRestore!.bytes) })}
+            </label>
+          )}
+          {r.backups.n > 1 && (
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <span>{t('dsk.free.backups')}</span>
+              <select className="input w-auto" value={keep} onChange={(e) => setKeep(Number(e.target.value))}>
+                <option value={0}>—</option>
+                {[1, 2, 3, 5, 7].filter((n) => n < r.backups.n).map((n) => <option key={n} value={n}>{t('dsk.keep', { n })}</option>)}
+              </select>
+              {keep > 0 && <span className="text-sm text-mute">{t('dsk.free.backupsGo', { n: gone.length, size: size(goneBytes) })}</span>}
+            </div>
+          )}
+          <button className="btn btn-soft btn-sm" onClick={() => void free()} disabled={busy || total === 0}>{t('dsk.free.btn')}{total > 0 ? ` · ${size(total)}` : ''}</button>
+        </div>
+      )}
+
+      {r.outside != null && r.outside > 512 * 1048576 && (
+        <p className="text-sm font-semibold text-mute">
+          {t('dsk.outside.hint', { size: size(r.outside) })} <code className="font-mono">sudo coregsm clean</code>
+        </p>
+      )}
+    </Section>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components"
   cat > "$APP_DIR/core-frontend/src/components/EmailVerifyState.tsx" << '__COREGSM_EOF__'
 import { useState } from 'react';
 import { api } from '../api';
@@ -155603,6 +155880,28 @@ const en: Record<keyof typeof ru, string> = {
   'd2.hch.overview': 'The whole period: drag to select a stretch',
   'd2.pl.players': 'Players',
   'd2.chp.refreshing': 'Refreshing…',
+  'dsk.title': "Disk space",
+  'dsk.text': "{free} free of {total}. The data of the panel takes {data}; the rest is the system, Docker and the copies on the server.",
+  'dsk.p.db': "Database",
+  'dsk.p.backups': "Backups of the panel",
+  'dsk.p.news': "News pictures",
+  'dsk.p.profiles': "Avatars and banners",
+  'dsk.p.games': "Custom games",
+  'dsk.p.leftovers': "Leftovers of broken-off backups and restores",
+  'dsk.p.other': "Other files of the panel",
+  'dsk.p.outside': "System, Docker, copies on the server",
+  'dsk.free.title': "Can be freed",
+  'dsk.free.leftovers': "Leftovers of broken-off operations ({n}) — {size}",
+  'dsk.free.before': "The database kept before the last restore — {size}",
+  'dsk.free.backups': "Keep only the newest backups of the panel:",
+  'dsk.free.backupsGo': "{n} go, {size}",
+  'dsk.free.nothing': "Nothing to free inside the panel.",
+  'dsk.free.btn': "Free",
+  'dsk.free.confirm': "Free {size}?",
+  'dsk.free.confirmText': "Removed backups cannot be brought back. New ones are still made on schedule.",
+  'dsk.free.done': "Freed {size}",
+  'dsk.outside.hint': "{size} is used outside the folder of the panel: the Docker build cache and images, system journals, copies of the coregsm command. To free it, run on the server",
+  'dsk.keep': "{n}",
 };
 
 export default en;
@@ -161186,6 +161485,28 @@ const ru = {
   'd2.hch.overview': 'Весь период: потяните, чтобы выбрать участок',
   'd2.pl.players': 'Игроки',
   'd2.chp.refreshing': 'Обновляю…',
+  'dsk.title': "Место на диске",
+  'dsk.text': "Свободно {free} из {total}. Данные панели занимают {data}, остальное — система, Docker и копии на сервере.",
+  'dsk.p.db': "База данных",
+  'dsk.p.backups': "Резервные копии панели",
+  'dsk.p.news': "Картинки новостей",
+  'dsk.p.profiles': "Аватары и баннеры",
+  'dsk.p.games': "Свои игры",
+  'dsk.p.leftovers': "Остатки прерванных копий и восстановления",
+  'dsk.p.other': "Прочие файлы панели",
+  'dsk.p.outside': "Система, Docker, копии на сервере",
+  'dsk.free.title': "Можно освободить",
+  'dsk.free.leftovers': "Остатки прерванных операций ({n}) — {size}",
+  'dsk.free.before': "База до последнего восстановления — {size}",
+  'dsk.free.backups': "Оставить только последние резервные копии панели:",
+  'dsk.free.backupsGo': "уйдёт {n} шт., {size}",
+  'dsk.free.nothing': "Внутри панели освобождать нечего.",
+  'dsk.free.btn': "Освободить",
+  'dsk.free.confirm': "Освободить {size}?",
+  'dsk.free.confirmText': "Удалённые резервные копии не вернуть. Новые копии продолжат создаваться по расписанию.",
+  'dsk.free.done': "Освобождено {size}",
+  'dsk.outside.hint': "{size} занято вне папки панели: кеш сборки и образы Docker, системные журналы, копии команды coregsm. Освободить: на сервере выполните",
+  'dsk.keep': "{n} шт.",
 };
 
 export default ru;
@@ -175273,6 +175594,7 @@ import { useMemo, useState } from 'react';
 import { api, type CertInfo } from '../api';
 import { t, useI18n } from '../i18n';
 import StorageCard from '../components/StorageCard';
+import DiskCard from '../components/DiskCard';
 import { Gauge, usageTone, type GaugeTone } from '../components/Gauge';
 import HealthHistoryCard, { type HealthFlag } from '../components/HealthHistoryCard';
 import ProbesSection from '../components/ProbesSection';
@@ -175468,6 +175790,7 @@ export default function SystemPage() {
         )}
       </Section>
 
+      <DiskCard />
       <StorageCard />
 
       <RumCard />
@@ -189790,6 +190113,34 @@ screen_status() {
   case "${k,,}" in д|d) cmd_doctor; pause ;; esac
 }
 
+# What the panel cannot free from inside its container: the build cache and old images of Docker, the system journal, the apt
+# cache. The data of the panel, the running images and the copies kept for a rollback stay as they are.
+disk_free_bytes() { df -PB1 "${APP_DIR:-/}" 2>/dev/null | awk 'NR==2 {print $4}'; }
+cmd_clean() {
+  need_root
+  title "Освобождаю место"
+  local before after
+  before="$(disk_free_bytes)"
+  if command -v docker >/dev/null 2>&1; then
+    spin "Кеш сборки Docker" docker builder prune -af
+    spin "Неиспользуемые образы Docker" docker image prune -f
+  fi
+  command -v journalctl >/dev/null 2>&1 && spin "Системный журнал (оставляю 200 МБ)" journalctl --vacuum-size=200M
+  command -v apt-get >/dev/null 2>&1 && spin "Кеш пакетов apt" apt-get clean
+  # the copies of the host command beyond the newest $KEEP_BACKUPS of each kind (as after every backup)
+  local pat
+  for pat in 'coregsm-[0-9]*.tgz' 'coregsm-auto-*.tgz' 'coregsm-pre-update-*.tgz' 'coregsm-before-restore-*.tgz'; do
+    ls -1t "$BACKUPS"/$pat 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
+  done
+  after="$(disk_free_bytes)"
+  if [ -n "$before" ] && [ -n "$after" ]; then
+    ok "Освобождено $(( (after - before) / 1048576 )) МБ, свободно $(( after / 1073741824 )) ГБ"
+  else
+    ok "Готово"
+  fi
+  dim "Бэкапы панели и картинки чистятся в панели: «Система» → «Место на диске»"
+}
+
 usage() {
   cat << 'HELP'
   coregsm                     меню управления
@@ -189800,6 +190151,7 @@ usage() {
   coregsm logs [сервис]       журналы (backend, bot, nginx-proxy)
   coregsm start|stop|restart  управление контейнерами
   coregsm backup              создать резервную копию
+  coregsm clean               освободить место (кеш Docker, журналы, лишние копии)
   coregsm restore [файл]      восстановить из копии
   coregsm domain              сменить домен или IP
   coregsm reset-password      сбросить пароль администратора
@@ -189819,6 +190171,7 @@ main() {
     logs) cmd_logs "$@" ;;
     start|stop|restart) need_root; cmd_power "$cmd" ;;
     backup) need_root; cmd_backup "$@" ;;
+    clean) cmd_clean ;;
     restore) need_root; cmd_restore "$@" ;;
     domain) need_root; need_installed; change_domain ;;
     reset-password) need_root; cmd_reset_password ;;

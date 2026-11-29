@@ -43,7 +43,7 @@ const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
 export function diskEmbed(level: 'warn' | 'bad', free: number, total: number) {
   return {
     title: level === 'bad' ? '💾 Заканчивается место на диске' : '💾 Остаётся мало места на диске',
-    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.`,
+    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
     color: level === 'bad' ? COLORS.bad : COLORS.warn,
   };
 }
