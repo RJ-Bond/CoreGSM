@@ -212,6 +212,14 @@ dd, .stat-v, .pf-tile-v, .srv-count, .pulse-nums dd, .cm-hero-stats dd, .upd-ver
 .upd-rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 16px; list-style: none; cursor: pointer; }
 .upd-rel-head::-webkit-details-marker { display: none; }
 .upd-rel-ver { font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+/* «Не выпущено» is words, not a number: the mono font made its space look double */
+.upd-rel-ver.is-words { font-family: inherit; }
+
+/* the title of a day in a long list (journals) stays in sight while it scrolls — under the floating header of a phone or a narrow
+   screen, at the very top where the header is a side column (the wide look with the map) */
+.day-sticky { position: sticky; top: calc(4.25rem + env(safe-area-inset-top, 0px)); }
+@media (min-width: 640px) { .day-sticky { top: 4.75rem; } }
+@media (min-width: 1100px) { :root[data-ember='1'] .day-sticky { top: 0; } }
 .upd-rel-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .upd-rel-c { padding: 2px 10px; border-radius: var(--r-pill); background: rgb(var(--card)); font-size: var(--fs-sm); font-weight: 800; }
 .upd-rel-chev { flex: none; transition: transform .2s; color: rgb(var(--mute)); }

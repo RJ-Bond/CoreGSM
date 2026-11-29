@@ -117,7 +117,7 @@ export function NotesCard({ notes, log, logError, current, installedAt }: {
           {shown.map((r) => (
             <details key={r.version ?? 'unreleased'} className="upd-rel" open={isNewerRelease(r, current) || r === shown[0]}>
               <summary className="upd-rel-head">
-                <span className="upd-rel-ver">{r.version ?? t('upd.n.unreleased')}</span>
+                <span className={`upd-rel-ver ${r.version ? '' : 'is-words'}`}>{r.version ?? t('upd.n.unreleased')}</span>
                 {r.date && <span className="text-sm font-semibold text-mute">{r.date}</span>}
                 {isNewerRelease(r, current) && <span className="pill pill-ok">{t('upd.n.new')}</span>}
                 {r.version && r.version === current && <span className="pill pill-mute">{t('upd.n.current')}</span>}

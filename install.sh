@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="d38a13818d59"
+COREGSM_BUILD="851c3d34b4a7"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.92"
+COREGSM_VERSION="1.2.93"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -168843,7 +168843,7 @@ export function ConnectionsSection({ player, onPick }: { player: string; onPick:
       {items && items.length > 0 && shown.length === 0 && <p className="py-4 text-center text-sm font-semibold text-mute">{t('gn.cn.nothing')}</p>}
       {groups.map((g) => (
         <div key={g.day}>
-          <h4 className="sticky top-0 z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.rows.length}</span></h4>
+          <h4 className="day-sticky z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.rows.length}</span></h4>
           <ul className="divide-y divide-line">
             {g.rows.map((r) => <ConnectionRow key={r.key} r={r} compact={compact} many={many} repeat={again.has(r.who)} />)}
           </ul>
@@ -169439,7 +169439,7 @@ export function JournalTab({ onReuse, onPlayer }: { onReuse: (text: string) => v
       {items && items.length === 0 && <EmptyState scene="chart" title={filter === 'problems' ? t('gn.jn.noProblems') : t('gn.jn.empty')} hint={filter === 'problems' ? t('gn.jn.noProblemsHint') : t('gn.jn.emptyHint')} />}
       {groups.map((g) => (
         <div key={g.day}>
-          <h4 className="sticky top-0 z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.items.length}</span></h4>
+          <h4 className="day-sticky z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.items.length}</span></h4>
           <ul className="divide-y divide-line">
             {g.items.map((e) => (
               <Row key={e.id} e={e} color={e.serverId && servers.length > 1 ? colorOf.get(e.serverId) ?? null : null} compact={compact} open={openId === e.id} onToggle={() => setOpenId(openId === e.id ? null : e.id)} all={items ?? []} onReuse={onReuse} onPlayer={onPlayer} onFilterServer={setServer} />
@@ -179953,7 +179953,7 @@ export function NotesCard({ notes, log, logError, current, installedAt }: {
           {shown.map((r) => (
             <details key={r.version ?? 'unreleased'} className="upd-rel" open={isNewerRelease(r, current) || r === shown[0]}>
               <summary className="upd-rel-head">
-                <span className="upd-rel-ver">{r.version ?? t('upd.n.unreleased')}</span>
+                <span className={`upd-rel-ver ${r.version ? '' : 'is-words'}`}>{r.version ?? t('upd.n.unreleased')}</span>
                 {r.date && <span className="text-sm font-semibold text-mute">{r.date}</span>}
                 {isNewerRelease(r, current) && <span className="pill pill-ok">{t('upd.n.new')}</span>}
                 {r.version && r.version === current && <span className="pill pill-mute">{t('upd.n.current')}</span>}
@@ -184870,6 +184870,14 @@ dd, .stat-v, .pf-tile-v, .srv-count, .pulse-nums dd, .cm-hero-stats dd, .upd-ver
 .upd-rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 16px; list-style: none; cursor: pointer; }
 .upd-rel-head::-webkit-details-marker { display: none; }
 .upd-rel-ver { font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+/* «Не выпущено» is words, not a number: the mono font made its space look double */
+.upd-rel-ver.is-words { font-family: inherit; }
+
+/* the title of a day in a long list (journals) stays in sight while it scrolls — under the floating header of a phone or a narrow
+   screen, at the very top where the header is a side column (the wide look with the map) */
+.day-sticky { position: sticky; top: calc(4.25rem + env(safe-area-inset-top, 0px)); }
+@media (min-width: 640px) { .day-sticky { top: 4.75rem; } }
+@media (min-width: 1100px) { :root[data-ember='1'] .day-sticky { top: 0; } }
 .upd-rel-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .upd-rel-c { padding: 2px 10px; border-radius: var(--r-pill); background: rgb(var(--card)); font-size: var(--fs-sm); font-weight: 800; }
 .upd-rel-chev { flex: none; transition: transform .2s; color: rgb(var(--mute)); }

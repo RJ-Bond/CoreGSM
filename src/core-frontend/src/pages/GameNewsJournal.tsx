@@ -275,7 +275,7 @@ export function JournalTab({ onReuse, onPlayer }: { onReuse: (text: string) => v
       {items && items.length === 0 && <EmptyState scene="chart" title={filter === 'problems' ? t('gn.jn.noProblems') : t('gn.jn.empty')} hint={filter === 'problems' ? t('gn.jn.noProblemsHint') : t('gn.jn.emptyHint')} />}
       {groups.map((g) => (
         <div key={g.day}>
-          <h4 className="sticky top-0 z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.items.length}</span></h4>
+          <h4 className="day-sticky z-[1] bg-card/95 py-1 text-sm font-extrabold capitalize text-mute backdrop-blur">{dayTitle(g.day)} <span className="font-semibold">· {g.items.length}</span></h4>
           <ul className="divide-y divide-line">
             {g.items.map((e) => (
               <Row key={e.id} e={e} color={e.serverId && servers.length > 1 ? colorOf.get(e.serverId) ?? null : null} compact={compact} open={openId === e.id} onToggle={() => setOpenId(openId === e.id ? null : e.id)} all={items ?? []} onReuse={onReuse} onPlayer={onPlayer} onFilterServer={setServer} />
