@@ -5313,6 +5313,12 @@ const en: Record<keyof typeof ru, string> = {
   'gn.nc.empty': "Not enough history yet: at least a week of the join journal is needed.",
   'gn.pa.drops': "Frequent drops of a player",
   'gn.pa.dropsHint': "When a player has 5+ timeouts in a week and three times the others — a message to the service channel (once a week per player).",
+  'gn.try.title': "Check in the game",
+  'gn.try.hint': "Only the player with this nickname will see it — yourself, for example. Plugin 0.18.14+ is needed.",
+  'gn.try.nick': "Nickname in the game",
+  'gn.try.send': "Show",
+  'gn.try.wait': "Waiting for the plugin…",
+  'gn.try.timeout': "The plugin did not answer within a minute: the server is off or the plugin is old.",
 };
 
 export default en;

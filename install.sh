@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="0accf2bdf8b7"
+COREGSM_BUILD="4786db617d1c"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.88"
+COREGSM_VERSION="1.2.89"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -24910,7 +24910,7 @@ export { ONLINE_MS };
 import { joinLeaveFor } from './gameNewsJoinLeave.js';
 import { welcomeFor } from './gameNewsWelcome.js';
 import { consumeDue } from './gameNewsRestartState.js';
-import { takeCommands } from './gameNewsModLog.js';
+import { queueCommand, takeCommands } from './gameNewsModLog.js';
 import { savePluginProblems } from './gameNewsConnections.js';
 import { saveStats } from './gameNewsMetrics.js';
 import { postAnnounceToDiscord } from './gameNewsChat.js';
@@ -25043,6 +25043,23 @@ export function registerGameNews({ app, admin }: { app: Express; admin: RequestH
 
     const results = queueNews(chk.text, b.data.serverIds, actor(req), now);
     res.json({ text: chk.text, results });
+  });
+
+  // ---- «Проверить в игре»: the message to one player only (the administrator himself), to see it as players will (plugin 0.18.14+)
+  app.post('/api/game-news/show', admin, (req, res) => {
+    const b = z.object({ serverId: z.number().int().positive(), nick: z.string().trim().min(1).max(40), text: z.string() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Выберите сервер, ник и введите текст' });
+    const chk = checkNews(b.data.text);
+    if (!chk.ok) return res.status(400).json({ error: chk.error });
+    const now = Date.now();
+    if (now - lastSend < MIN_GAP_MS) return res.status(429).json({ error: 'Слишком часто: подождите пару секунд' });
+    lastSend = now;
+    const t = db.prepare('SELECT token_hash FROM game_news_targets WHERE server_id = ?').get(b.data.serverId) as { token_hash: string } | undefined;
+    if (!t?.token_hash) return res.status(400).json({ error: 'Для сервера не создан токен плагина' });
+    // the same variables as a message to everybody; {name} is the one who will see it
+    const text = applyVars(chk.text, varsFor(b.data.serverId, now)).replace(/\{name\}/g, b.data.nick);
+    const id = queueCommand(b.data.serverId, 'show', { name: b.data.nick, reason: text, admin: actor(req) }, now);
+    res.json({ id });
   });
 
   // ---- the administrator's own message templates ----
@@ -130353,6 +130370,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { api } from '../api';
 import { confirmDialog, promptDialog } from '../confirm';
 import { t, useI18n } from '../i18n';
+import TryInGame from './TryInGame';
 import {
   MAX_BYTES, MAX_VISIBLE, SWATCHES, TEMPLATES, VARIABLES, byteLength, colorOpen, fillSample, isHex, parseNews, unbalanced, visibleText, wrapSelection,
 } from '../gameNews';
@@ -130405,6 +130423,7 @@ export function NewsPreview({ text, welcome = false }: { text: string; welcome?:
       <h3 className="font-extrabold">{t('gn.preview')}</h3>
       <ChatLines lines={has ? [shown] : []} />
       <p className="text-sm font-semibold text-mute">{t('gn.previewNote')}</p>
+      {has && <TryInGame text={text} />}
     </div>
   );
 }
@@ -133366,6 +133385,81 @@ function TourOverlay({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components"
+  cat > "$APP_DIR/core-frontend/src/components/TryInGame.tsx" << '__COREGSM_EOF__'
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api';
+import type { NewsServerInfo } from '../gameNews';
+import { t, useI18n } from '../i18n';
+
+const NICK_KEY = 'coregsm_gn_try_nick';
+const readNick = () => { try { return localStorage.getItem(NICK_KEY) ?? ''; } catch { return ''; } };
+
+/**
+ * «Проверить в игре»: the message goes to one player only (the administrator himself), with the variables filled in as for everybody,
+ * so it can be seen in the real chat of the game before it goes to all. The answer of the plugin is waited for (up to a minute).
+ */
+export default function TryInGame({ text }: { text: string }) {
+  useI18n();
+  const [servers, setServers] = useState<NewsServerInfo[]>([]);
+  const [server, setServer] = useState(0);
+  const [nick, setNick] = useState(readNick);
+  const [state, setState] = useState<{ tone: 'mute' | 'ok' | 'bad'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    void api<{ servers: NewsServerInfo[] }>('/game-news').then((r) => {
+      const list = r.servers.filter((s) => s.supported && s.hasToken);
+      setServers(list);
+      setServer(list.find((s) => s.online)?.id ?? list[0]?.id ?? 0);
+    }).catch(() => undefined);
+  }, []);
+  if (servers.length === 0) return null;
+
+  const show = async () => {
+    const n = nick.trim();
+    if (!n || !server || !text.trim()) return;
+    try { localStorage.setItem(NICK_KEY, n); } catch { /* not remembered */ }
+    setBusy(true);
+    setState({ tone: 'mute', text: t('gn.try.wait') });
+    try {
+      const { id } = await api<{ id: number }>('/game-news/show', 'POST', { serverId: server, nick: n, text });
+      // the plugin takes the command with its next poll (a few seconds) and reports
+      for (let i = 0; i < 35 && alive.current; i++) {
+        await new Promise((ok) => setTimeout(ok, 2000));
+        const c = await api<{ state: string; result: string }>(`/game-news/commands/${id}`).catch(() => null);
+        if (c && (c.state === 'done' || c.state === 'failed')) {
+          if (alive.current) setState({ tone: c.state === 'done' ? 'ok' : 'bad', text: c.result });
+          return;
+        }
+      }
+      if (alive.current) setState({ tone: 'bad', text: t('gn.try.timeout') });
+    } catch (e) {
+      if (alive.current) setState({ tone: 'bad', text: (e as Error).message });
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-3">
+      <div className="font-extrabold">{t('gn.try.title')}</div>
+      <p className="text-sm font-semibold text-mute">{t('gn.try.hint')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {servers.length > 1 && (
+          <select className="input w-44 py-1 text-sm" value={server} aria-label={t('gn.cn.server')} onChange={(e) => setServer(Number(e.target.value))}>
+            {servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+        <input className="input w-44 py-1 text-sm" value={nick} maxLength={40} placeholder={t('gn.try.nick')} aria-label={t('gn.try.nick')} onChange={(e) => setNick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void show(); }} />
+        <button type="button" className="btn btn-soft btn-sm" onClick={() => void show()} disabled={busy || !nick.trim() || !text.trim()}>{t('gn.try.send')}</button>
+      </div>
+      {state && <p role="status" className={`text-sm font-semibold ${state.tone === 'ok' ? 'text-ok' : state.tone === 'bad' ? 'text-bad' : 'text-mute'}`}>{state.text}</p>}
     </div>
   );
 }
@@ -156376,6 +156470,12 @@ const en: Record<keyof typeof ru, string> = {
   'gn.nc.empty': "Not enough history yet: at least a week of the join journal is needed.",
   'gn.pa.drops': "Frequent drops of a player",
   'gn.pa.dropsHint': "When a player has 5+ timeouts in a week and three times the others — a message to the service channel (once a week per player).",
+  'gn.try.title': "Check in the game",
+  'gn.try.hint': "Only the player with this nickname will see it — yourself, for example. Plugin 0.18.14+ is needed.",
+  'gn.try.nick': "Nickname in the game",
+  'gn.try.send': "Show",
+  'gn.try.wait': "Waiting for the plugin…",
+  'gn.try.timeout': "The plugin did not answer within a minute: the server is off or the plugin is old.",
 };
 
 export default en;
@@ -162032,6 +162132,12 @@ const ru = {
   'gn.nc.empty': "Пока мало истории: нужна хотя бы неделя журнала входов.",
   'gn.pa.drops': "Частые обрывы у игрока",
   'gn.pa.dropsHint': "Если у игрока за неделю 5+ таймаутов и втрое больше, чем у остальных, — сообщение в служебный канал (раз в неделю на игрока).",
+  'gn.try.title': "Проверить в игре",
+  'gn.try.hint': "Сообщение увидит только игрок с этим ником — например, вы сами. Нужен плагин 0.18.14+.",
+  'gn.try.nick': "Ник в игре",
+  'gn.try.send': "Показать",
+  'gn.try.wait': "Ждём плагин…",
+  'gn.try.timeout': "Плагин не ответил за минуту: сервер выключен или плагин старый.",
 };
 
 export default ru;

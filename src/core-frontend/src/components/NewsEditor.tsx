@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { api } from '../api';
 import { confirmDialog, promptDialog } from '../confirm';
 import { t, useI18n } from '../i18n';
+import TryInGame from './TryInGame';
 import {
   MAX_BYTES, MAX_VISIBLE, SWATCHES, TEMPLATES, VARIABLES, byteLength, colorOpen, fillSample, isHex, parseNews, unbalanced, visibleText, wrapSelection,
 } from '../gameNews';
@@ -54,6 +55,7 @@ export function NewsPreview({ text, welcome = false }: { text: string; welcome?:
       <h3 className="font-extrabold">{t('gn.preview')}</h3>
       <ChatLines lines={has ? [shown] : []} />
       <p className="text-sm font-semibold text-mute">{t('gn.previewNote')}</p>
+      {has && <TryInGame text={text} />}
     </div>
   );
 }

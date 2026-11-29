@@ -20,7 +20,7 @@ export { ONLINE_MS };
 import { joinLeaveFor } from './gameNewsJoinLeave.js';
 import { welcomeFor } from './gameNewsWelcome.js';
 import { consumeDue } from './gameNewsRestartState.js';
-import { takeCommands } from './gameNewsModLog.js';
+import { queueCommand, takeCommands } from './gameNewsModLog.js';
 import { savePluginProblems } from './gameNewsConnections.js';
 import { saveStats } from './gameNewsMetrics.js';
 import { postAnnounceToDiscord } from './gameNewsChat.js';
@@ -153,6 +153,23 @@ export function registerGameNews({ app, admin }: { app: Express; admin: RequestH
 
     const results = queueNews(chk.text, b.data.serverIds, actor(req), now);
     res.json({ text: chk.text, results });
+  });
+
+  // ---- «Проверить в игре»: the message to one player only (the administrator himself), to see it as players will (plugin 0.18.14+)
+  app.post('/api/game-news/show', admin, (req, res) => {
+    const b = z.object({ serverId: z.number().int().positive(), nick: z.string().trim().min(1).max(40), text: z.string() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: 'Выберите сервер, ник и введите текст' });
+    const chk = checkNews(b.data.text);
+    if (!chk.ok) return res.status(400).json({ error: chk.error });
+    const now = Date.now();
+    if (now - lastSend < MIN_GAP_MS) return res.status(429).json({ error: 'Слишком часто: подождите пару секунд' });
+    lastSend = now;
+    const t = db.prepare('SELECT token_hash FROM game_news_targets WHERE server_id = ?').get(b.data.serverId) as { token_hash: string } | undefined;
+    if (!t?.token_hash) return res.status(400).json({ error: 'Для сервера не создан токен плагина' });
+    // the same variables as a message to everybody; {name} is the one who will see it
+    const text = applyVars(chk.text, varsFor(b.data.serverId, now)).replace(/\{name\}/g, b.data.nick);
+    const id = queueCommand(b.data.serverId, 'show', { name: b.data.nick, reason: text, admin: actor(req) }, now);
+    res.json({ id });
   });
 
   // ---- the administrator's own message templates ----
