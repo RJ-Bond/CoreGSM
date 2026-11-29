@@ -110,3 +110,21 @@ export function weekEvents(i: { peak: number; peakWhen: string; worst: { minutes
   if (i.newPlayers > 0) out.push({ tone: 'ok', text: `${i.newPlayers} ${i.newPlayers === 1 ? 'новый игрок' : i.newPlayers < 5 ? 'новых игрока' : 'новых игроков'}` });
   return out.slice(0, 3);
 }
+
+/**
+ * The busiest `len` hours in a row of the day (they may run over midnight) by the average online of each local hour; null when
+ * nobody was on. «Лучшее время зайти» of the weekly digest.
+ */
+export function busyWindow(hourAvg: number[], len = 3): { from: number; to: number; avg: number } | null {
+  if (hourAvg.length !== 24 || Math.max(...hourAvg) <= 0) return null;
+  let best = -1, at = 0;
+  for (let h = 0; h < 24; h++) {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += hourAvg[(h + i) % 24];
+    if (sum > best) { best = sum; at = h; }
+  }
+  return { from: at, to: (at + len) % 24, avg: Math.round((best / len) * 10) / 10 };
+}
+
+/** «19:00–22:00» */
+export const windowText = (w: { from: number; to: number }): string => `${String(w.from).padStart(2, '0')}:00–${String(w.to).padStart(2, '0')}:00`;

@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="195aaf4f8158"
+COREGSM_BUILD="0accf2bdf8b7"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.87"
+COREGSM_VERSION="1.2.88"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -18837,7 +18837,7 @@ import { db, EFFECTIVE_NAME, getSetting, setSetting } from '../db.js';
 import { SERVER_ORDER } from '../monitoring/serverData.js';
 import { incidentsSince } from './incidents.js';
 import { avatarColor, initialOf } from '../images/cardLogic.js';
-import { busiestDay, changePct, dailyPeaks, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, type WeekEvent, wrapName } from './digestLogic.js';
+import { busiestDay, busyWindow, changePct, dailyPeaks, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, windowText, type WeekEvent, wrapName } from './digestLogic.js';
 import { localParts } from '../admin/localTime.js';
 import { brand, emberLook, publicBase } from '../admin/site.js';
 import { param } from '../http.js';
@@ -18872,6 +18872,10 @@ export interface Digest {
   top: { name: string; hours: number }[];
   /** up to three lines under the picture: the record, the longest outage, new players */
   events: WeekEvent[];
+  /** the busiest three hours of the day (local), by the average online of the week: «the best time to join» */
+  bestTime?: { from: number; to: number; avg: number } | null;
+  /** the newcomer of the week who played the most */
+  rookie?: { name: string; hours: number } | null;
 }
 
 /** the summary of the seven days that end at `to` */
@@ -18924,6 +18928,14 @@ export function buildDigest(to = Date.now()): Digest {
     per.set(v.k, p);
   }
   const best = [...perServer].sort((a, b) => b.peak - a.peak)[0];
+  // the average online of each local hour of the week, summed over the servers
+  const hourAvg = Array<number>(24).fill(0);
+  for (const sv of servers) {
+    const acc = Array.from({ length: 24 }, () => ({ n: 0, sum: 0 }));
+    for (const r of hist.all(sv.id, from, to) as { ts: number; players: number }[]) { const a = acc[localParts(r.ts, tzName).hour]; a.n++; a.sum += r.players; }
+    acc.forEach((a, h) => { if (a.n) hourAvg[h] += a.sum / a.n; });
+  }
+  const rookie = [...per.entries()].filter(([k]) => (firstSeen.get(k) ?? 0) > from).map(([, p]) => p).sort((a, b) => b.hours - a.hours)[0];
   const ups = perServer.map((s) => s.uptime).filter((v): v is number => v != null);
   return {
     from,
@@ -18952,6 +18964,8 @@ export function buildDigest(to = Date.now()): Digest {
       newPlayers: new Set(cur.filter((v) => (firstSeen.get(v.k) ?? 0) > from).map((v) => v.k)).size,
     }),
     top: [...per.values()].sort((a, b) => b.hours - a.hours).slice(0, 5).map((p) => ({ name: p.name, hours: Math.round(p.hours * 10) / 10 })),
+    bestTime: busyWindow(hourAvg),
+    rookie: rookie && rookie.hours >= 1 ? { name: rookie.name, hours: Math.round(rookie.hours) } : null,
   };
 }
 
@@ -19233,6 +19247,8 @@ export function digestMessage(d: Digest) {
     `🟢 Доступность **${t.uptime == null ? '–' : `${String(t.uptime).replace('.', ',')}%`}**${t.incidents ? `, сбоев: ${t.incidents}` : ', без сбоев'}`,
   ];
   if (d.top.length) lines.push(`🏆 Больше всех играли: ${d.top.slice(0, 3).map((p) => `**${p.name}** (${Math.round(p.hours)} ч)`).join(', ')}`);
+  if (d.rookie) lines.push(`🌱 Новичок недели: **${d.rookie.name}** (${d.rookie.hours} ч в игре)`);
+  if (d.bestTime && d.bestTime.avg >= 1) lines.push(`🕘 Лучшее время зайти: **${windowText(d.bestTime)}** — в среднем ${String(d.bestTime.avg).replace('.', ',')} игроков онлайн`);
   return {
     content: '',
     mention: 'none' as const,
@@ -19443,6 +19459,24 @@ export function weekEvents(i: { peak: number; peakWhen: string; worst: { minutes
   if (i.newPlayers > 0) out.push({ tone: 'ok', text: `${i.newPlayers} ${i.newPlayers === 1 ? 'новый игрок' : i.newPlayers < 5 ? 'новых игрока' : 'новых игроков'}` });
   return out.slice(0, 3);
 }
+
+/**
+ * The busiest `len` hours in a row of the day (they may run over midnight) by the average online of each local hour; null when
+ * nobody was on. «Лучшее время зайти» of the weekly digest.
+ */
+export function busyWindow(hourAvg: number[], len = 3): { from: number; to: number; avg: number } | null {
+  if (hourAvg.length !== 24 || Math.max(...hourAvg) <= 0) return null;
+  let best = -1, at = 0;
+  for (let h = 0; h < 24; h++) {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += hourAvg[(h + i) % 24];
+    if (sum > best) { best = sum; at = h; }
+  }
+  return { from: at, to: (at + len) % 24, avg: Math.round((best / len) * 10) / 10 };
+}
+
+/** «19:00–22:00» */
+export const windowText = (w: { from: number; to: number }): string => `${String(w.from).padStart(2, '0')}:00–${String(w.to).padStart(2, '0')}:00`;
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-backend/src/alerts"
   cat > "$APP_DIR/core-backend/src/alerts/dmCard.ts" << '__COREGSM_EOF__'

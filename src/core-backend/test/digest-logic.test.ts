@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { busiestDay, changePct, dailyPeaks, minutesText, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, wrapName } from '../src/alerts/digestLogic.ts';
+import { busiestDay, busyWindow, changePct, dailyPeaks, minutesText, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, windowText, wrapName } from '../src/alerts/digestLogic.ts';
 
 describe('digest logic', () => {
   it('takes the highest online of each day', () => {
@@ -73,5 +73,18 @@ describe('week events', () => {
   it('minutes as text', () => {
     assert.equal(minutesText(45), '45 мин');
     assert.equal(minutesText(120), '2 ч');
+  });
+});
+
+describe('the best time to join', () => {
+  it('the busiest three hours in a row, also over midnight', () => {
+    const evening = Array<number>(24).fill(1);
+    evening[19] = 10; evening[20] = 14; evening[21] = 12;
+    assert.deepEqual(busyWindow(evening), { from: 19, to: 22, avg: 12 });
+    assert.equal(windowText({ from: 19, to: 22 }), '19:00–22:00');
+    const night = Array<number>(24).fill(0);
+    night[23] = 5; night[0] = 6; night[1] = 5;
+    assert.deepEqual(busyWindow(night), { from: 23, to: 2, avg: 5.3 });
+    assert.equal(busyWindow(Array<number>(24).fill(0)), null);
   });
 });
