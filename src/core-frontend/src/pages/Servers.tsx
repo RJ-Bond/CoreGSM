@@ -377,8 +377,8 @@ function ServerList() {
         <h1>{ember && me ? greeting(me.username) : t('nav.servers')}</h1>
         <p className="home-head-sub">{ember ? today() : me ? `${greeting(me.username)}. ${liveLine}` : liveLine}</p>
         <span className="srv-head-actions">
-          <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} />
-          <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} />
+          <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} staleAfter={90_000} />
+          <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} {...(canSelect && !selOn ? { onSelect: () => setSelecting(true) } : {})} />
           {isAdmin && <a className="btn btn-soft btn-sm" href="/admin/servers" data-magnetic>{t('d2.srv.manage')}</a>}
         </span>
       </header>
@@ -404,9 +404,10 @@ function ServerList() {
             </nav>
           ) : <span />}
           <div className="srv-bar-tools flex items-center gap-2.5">
-            {canSelect && (
-              <button type="button" className="btn btn-ghost btn-sm" aria-pressed={selOn} onClick={() => (selOn ? exitSelect() : setSelecting(true))} title={t('d2.srv.selectTitle')}>
-                {selOn ? t('d2.srv.cancelSelect') : t('d2.srv.select')}
+            {/* «Выбрать» is in «Настроить»; while choosing, the way out stays here */}
+            {canSelect && selOn && (
+              <button type="button" className="btn btn-ghost btn-sm" aria-pressed onClick={exitSelect} title={t('d2.srv.selectTitle')}>
+                {t('d2.srv.cancelSelect')}
               </button>
             )}
             <div className="seg" role="group" aria-label={t('d2.news.viewLabel')}>

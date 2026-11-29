@@ -5343,6 +5343,8 @@ const en: Record<keyof typeof ru, string> = {
   'dsk.fc.full': "📉 The free space goes by about {v} a day — the disk fills in about {d} days.",
   'dsk.fc.soon': "📉 The free space goes by about {v} a day — the disk may fill in less than a day!",
   'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
+  'home.selectMany': "Select several servers",
+  'srv.new.peekDate': "{title} · {date}",
 };
 
 export default en;

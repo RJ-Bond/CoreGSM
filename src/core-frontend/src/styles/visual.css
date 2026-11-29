@@ -218,3 +218,21 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 .hero3 .h3-row .srv-names .more { position: sticky; right: 0; z-index: 1; flex: none; margin-left: auto; background: rgb(var(--card)); color: rgb(var(--ink)); box-shadow: -18px 0 14px -4px rgb(20 12 10 / .85); }
 .srv-tile .srv-count .srv-who { min-width: 0; overflow: hidden; }
 .srv-tile .srv-count > span:last-child { flex: none; }
+
+/* «Настроить»: an action at the top of the menu, not a switch */
+.home-blocks-act { width: 100%; border: 0; background: none; text-align: left; font-weight: 700; cursor: pointer; border-bottom: 1px solid rgb(var(--line)); padding-bottom: 8px; margin-bottom: 4px; }
+/* «Что нового» folded: the title of the last news after the name of the block, cut to one line */
+.srv-new-peek { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); }
+/* «обновлено …» shows only when the data is old: then it is a warning */
+.srv-live.is-stale { color: rgb(var(--warn)); box-shadow: inset 0 0 0 1px rgb(var(--warn) / .45); }
+.srv-live.is-stale .live-dot { background: rgb(var(--warn)); animation: none; }
+/* a touch screen showing the wide layout (a phone in «desktop site»): the big card lower and tighter, the picture does not take half
+   the screen */
+@media (pointer: coarse) and (min-width: 900px) {
+  .hero3, :root[data-ember='1'] .hero3 { min-height: 0; }
+  .hero3 .h3-l { gap: 10px; padding: 18px 20px; }
+  .hero3 .h3-count [class*='text-[72px]'] { font-size: 56px; }
+  .hero3 .h3-r { gap: 10px; padding: 12px 14px 10px; }
+  .hero3 .h3-chart [class*='h-[130px]'] { height: 60px; }
+  .hero3 .h3-foot { display: none; }
+}

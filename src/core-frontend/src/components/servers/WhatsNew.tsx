@@ -9,7 +9,8 @@ import { useAppearance } from '../../appearance';
 import { StateView } from '../StateView';
 import type { OverviewData } from './overviewLogic';
 
-const OPEN_KEY = 'coregsm_whatsnew_open';
+// v2: folded to one line by default (the block pushed the list down); a choice made since is kept
+const OPEN_KEY = 'coregsm_whatsnew_open2';
 const SEEN_KEY = 'coregsm_whatsnew_seen';
 
 const seenAt = (): number => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
@@ -18,8 +19,8 @@ const markSeen = (at: number) => { try { localStorage.setItem(SEEN_KEY, String(a
 export function readOpen(): boolean {
   try {
     const v = localStorage.getItem(OPEN_KEY);
-    // nothing chosen yet: the Ember look keeps the block folded
-    if (v === null) return document.documentElement.dataset.ember !== '1';
+    // nothing chosen yet: folded, the head shows the last news in one line
+    if (v === null) return false;
     return v !== '0';
   } catch {
     return true;
@@ -123,6 +124,8 @@ export function WhatsNew({ open, onToggle, overview }: { open: boolean; onToggle
           <span className="font-black">{t('srv.new.title')}</span>
           {ember && (news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
           {fresh && <span className="srv-new-badge">{t('srv.new.fresh')}</span>}
+          {/* folded: the last news in one line, the whole of it with a tap */}
+          {!open && card && <span className="srv-new-peek">📰 {t('srv.new.peekDate', { title: card.title, date: news?.sentAt ? new Date(news.sentAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '' })}</span>}
           <span aria-hidden className={`srv-new-chev ${open ? 'open' : ''}`}><IconChevronDown /></span>
         </button>
       </h2>

@@ -28,7 +28,7 @@ export function useHomeBlocks(): [HomeBlocks, (patch: Partial<HomeBlocks>) => vo
 }
 
 /** «Customise»: a small menu with a switch for every block of the page; closes on Esc and on a click outside */
-export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, onSize }: { blocks: HomeBlocks; onChange: (patch: Partial<HomeBlocks>) => void; heroMode?: HeroMode; onHeroMode?: (m: HeroMode) => void; size?: TileSize; onSize?: (s: TileSize) => void }) {
+export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, onSize, onSelect }: { blocks: HomeBlocks; onChange: (patch: Partial<HomeBlocks>) => void; heroMode?: HeroMode; onHeroMode?: (m: HeroMode) => void; size?: TileSize; onSize?: (s: TileSize) => void; onSelect?: () => void }) {
   useI18n();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -46,6 +46,8 @@ export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, o
       <button type="button" className="btn btn-soft btn-sm" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{t('home.customize')}</button>
       {open && (
         <div className="home-blocks-pop" role="group" aria-label={t('home.customize')}>
+          {/* choosing several servers is rare: it lives here, not in the bar of the filters */}
+          {onSelect && <button type="button" className="home-blocks-row home-blocks-act" onClick={() => { setOpen(false); onSelect(); }}><span aria-hidden>☑</span><span>{t('home.selectMany')}</span></button>}
           {rows.map(([k, label]) => (
             <label key={k} className="home-blocks-row">
               <input type="checkbox" className="srv-check" checked={blocks[k]} onChange={(e) => onChange({ [k]: e.target.checked })} />

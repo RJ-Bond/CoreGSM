@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="c17b25e3ad1a"
+COREGSM_BUILD="f90bbbffb661"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.98"
+COREGSM_VERSION="1.2.99"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -130282,7 +130282,11 @@ import { t, useI18n } from '../i18n';
 import { ago } from '../ui';
 
 /** the «live» indicator in the head of a page: a pulsing dot and how fresh the data is; a click asks for fresh data when the page can */
-export default function LiveBadge({ at, onRefresh, busy = false }: { at: number; onRefresh?: () => void; busy?: boolean }) {
+/**
+ * `staleAfter`: the badge shows only when the data is older than this (ms), in the colour of a warning — while all is fresh, a line
+ * that always says «только что» tells nothing. A refresh in progress shows too.
+ */
+export default function LiveBadge({ at, onRefresh, busy = false, staleAfter }: { at: number; onRefresh?: () => void; busy?: boolean; staleAfter?: number }) {
   useI18n();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -130290,10 +130294,12 @@ export default function LiveBadge({ at, onRefresh, busy = false }: { at: number;
     return () => window.clearInterval(id);
   }, []);
   if (!at) return null;
+  const stale = staleAfter != null && Date.now() - at > staleAfter;
+  if (staleAfter != null && !stale && !busy) return null;
   const text = busy ? t('d2.srv.refreshing') : t('d2.srv.updated', { ago: ago(at) });
   if (!onRefresh) return <span className="srv-live" aria-live="off"><span className="live-dot" aria-hidden />{text}</span>;
   return (
-    <button type="button" className="srv-live" title={t('d2.srv.liveTitle')} onClick={onRefresh} aria-busy={busy || undefined}>
+    <button type="button" className={`srv-live${stale ? ' is-stale' : ''}`} title={t('d2.srv.liveTitle')} onClick={onRefresh} aria-busy={busy || undefined}>
       <span className="live-dot" aria-hidden />
       {text}
     </button>
@@ -145761,7 +145767,7 @@ export function useHomeBlocks(): [HomeBlocks, (patch: Partial<HomeBlocks>) => vo
 }
 
 /** «Customise»: a small menu with a switch for every block of the page; closes on Esc and on a click outside */
-export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, onSize }: { blocks: HomeBlocks; onChange: (patch: Partial<HomeBlocks>) => void; heroMode?: HeroMode; onHeroMode?: (m: HeroMode) => void; size?: TileSize; onSize?: (s: TileSize) => void }) {
+export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, onSize, onSelect }: { blocks: HomeBlocks; onChange: (patch: Partial<HomeBlocks>) => void; heroMode?: HeroMode; onHeroMode?: (m: HeroMode) => void; size?: TileSize; onSize?: (s: TileSize) => void; onSelect?: () => void }) {
   useI18n();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -145779,6 +145785,8 @@ export function HomeBlocksMenu({ blocks, onChange, heroMode, onHeroMode, size, o
       <button type="button" className="btn btn-soft btn-sm" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{t('home.customize')}</button>
       {open && (
         <div className="home-blocks-pop" role="group" aria-label={t('home.customize')}>
+          {/* choosing several servers is rare: it lives here, not in the bar of the filters */}
+          {onSelect && <button type="button" className="home-blocks-row home-blocks-act" onClick={() => { setOpen(false); onSelect(); }}><span aria-hidden>☑</span><span>{t('home.selectMany')}</span></button>}
           {rows.map(([k, label]) => (
             <label key={k} className="home-blocks-row">
               <input type="checkbox" className="srv-check" checked={blocks[k]} onChange={(e) => onChange({ [k]: e.target.checked })} />
@@ -146799,7 +146807,8 @@ import { useAppearance } from '../../appearance';
 import { StateView } from '../StateView';
 import type { OverviewData } from './overviewLogic';
 
-const OPEN_KEY = 'coregsm_whatsnew_open';
+// v2: folded to one line by default (the block pushed the list down); a choice made since is kept
+const OPEN_KEY = 'coregsm_whatsnew_open2';
 const SEEN_KEY = 'coregsm_whatsnew_seen';
 
 const seenAt = (): number => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
@@ -146808,8 +146817,8 @@ const markSeen = (at: number) => { try { localStorage.setItem(SEEN_KEY, String(a
 export function readOpen(): boolean {
   try {
     const v = localStorage.getItem(OPEN_KEY);
-    // nothing chosen yet: the Ember look keeps the block folded
-    if (v === null) return document.documentElement.dataset.ember !== '1';
+    // nothing chosen yet: folded, the head shows the last news in one line
+    if (v === null) return false;
     return v !== '0';
   } catch {
     return true;
@@ -146913,6 +146922,8 @@ export function WhatsNew({ open, onToggle, overview }: { open: boolean; onToggle
           <span className="font-black">{t('srv.new.title')}</span>
           {ember && (news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
           {fresh && <span className="srv-new-badge">{t('srv.new.fresh')}</span>}
+          {/* folded: the last news in one line, the whole of it with a tap */}
+          {!open && card && <span className="srv-new-peek">📰 {t('srv.new.peekDate', { title: card.title, date: news?.sentAt ? new Date(news.sentAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '' })}</span>}
           <span aria-hidden className={`srv-new-chev ${open ? 'open' : ''}`}><IconChevronDown /></span>
         </button>
       </h2>
@@ -156876,6 +156887,8 @@ const en: Record<keyof typeof ru, string> = {
   'dsk.fc.full': "📉 The free space goes by about {v} a day — the disk fills in about {d} days.",
   'dsk.fc.soon': "📉 The free space goes by about {v} a day — the disk may fill in less than a day!",
   'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
+  'home.selectMany': "Select several servers",
+  'srv.new.peekDate': "{title} · {date}",
 };
 
 export default en;
@@ -162562,6 +162575,8 @@ const ru = {
   'dsk.fc.full': "📉 Свободное место уходит примерно на {v} в сутки — диск заполнится примерно через {d} дн.",
   'dsk.fc.soon': "📉 Свободное место уходит примерно на {v} в сутки — диск может заполниться меньше чем за сутки!",
   'dsk.fc.stable': "📈 Свободное место за последние дни не уменьшается.",
+  'home.selectMany': "Выбрать несколько серверов",
+  'srv.new.peekDate': "{title} · {date}",
 };
 
 export default ru;
@@ -176074,8 +176089,8 @@ function ServerList() {
         <h1>{ember && me ? greeting(me.username) : t('nav.servers')}</h1>
         <p className="home-head-sub">{ember ? today() : me ? `${greeting(me.username)}. ${liveLine}` : liveLine}</p>
         <span className="srv-head-actions">
-          <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} />
-          <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} />
+          <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} staleAfter={90_000} />
+          <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} {...(canSelect && !selOn ? { onSelect: () => setSelecting(true) } : {})} />
           {isAdmin && <a className="btn btn-soft btn-sm" href="/admin/servers" data-magnetic>{t('d2.srv.manage')}</a>}
         </span>
       </header>
@@ -176101,9 +176116,10 @@ function ServerList() {
             </nav>
           ) : <span />}
           <div className="srv-bar-tools flex items-center gap-2.5">
-            {canSelect && (
-              <button type="button" className="btn btn-ghost btn-sm" aria-pressed={selOn} onClick={() => (selOn ? exitSelect() : setSelecting(true))} title={t('d2.srv.selectTitle')}>
-                {selOn ? t('d2.srv.cancelSelect') : t('d2.srv.select')}
+            {/* «Выбрать» is in «Настроить»; while choosing, the way out stays here */}
+            {canSelect && selOn && (
+              <button type="button" className="btn btn-ghost btn-sm" aria-pressed onClick={exitSelect} title={t('d2.srv.selectTitle')}>
+                {t('d2.srv.cancelSelect')}
               </button>
             )}
             <div className="seg" role="group" aria-label={t('d2.news.viewLabel')}>
@@ -186877,6 +186893,24 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 .hero3 .h3-row .srv-names .more { position: sticky; right: 0; z-index: 1; flex: none; margin-left: auto; background: rgb(var(--card)); color: rgb(var(--ink)); box-shadow: -18px 0 14px -4px rgb(20 12 10 / .85); }
 .srv-tile .srv-count .srv-who { min-width: 0; overflow: hidden; }
 .srv-tile .srv-count > span:last-child { flex: none; }
+
+/* «Настроить»: an action at the top of the menu, not a switch */
+.home-blocks-act { width: 100%; border: 0; background: none; text-align: left; font-weight: 700; cursor: pointer; border-bottom: 1px solid rgb(var(--line)); padding-bottom: 8px; margin-bottom: 4px; }
+/* «Что нового» folded: the title of the last news after the name of the block, cut to one line */
+.srv-new-peek { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); }
+/* «обновлено …» shows only when the data is old: then it is a warning */
+.srv-live.is-stale { color: rgb(var(--warn)); box-shadow: inset 0 0 0 1px rgb(var(--warn) / .45); }
+.srv-live.is-stale .live-dot { background: rgb(var(--warn)); animation: none; }
+/* a touch screen showing the wide layout (a phone in «desktop site»): the big card lower and tighter, the picture does not take half
+   the screen */
+@media (pointer: coarse) and (min-width: 900px) {
+  .hero3, :root[data-ember='1'] .hero3 { min-height: 0; }
+  .hero3 .h3-l { gap: 10px; padding: 18px 20px; }
+  .hero3 .h3-count [class*='text-[72px]'] { font-size: 56px; }
+  .hero3 .h3-r { gap: 10px; padding: 12px 14px 10px; }
+  .hero3 .h3-chart [class*='h-[130px]'] { height: 60px; }
+  .hero3 .h3-foot { display: none; }
+}
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/ui.tsx" << '__COREGSM_EOF__'
