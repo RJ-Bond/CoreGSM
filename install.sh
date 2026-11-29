@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="3d411d73553b"
+COREGSM_BUILD="bbb0e545ee2a"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.2.94"
+COREGSM_VERSION="1.2.95"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -15950,7 +15950,7 @@ import type { Express, RequestHandler } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { DATA_DIR } from '../db.js';
+import { DATA_DIR, db } from '../db.js';
 import { log } from '../logger.js';
 import { BACKUP_DIR, listBackups } from './backup.js';
 
@@ -15984,6 +15984,50 @@ export interface DiskReport {
   leftovers: { bytes: number; n: number };
   beforeRestore: { bytes: number; at: number } | null;
   backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+  /** at the pace of the last days: how fast the free space goes and when it ends (null: not enough history) */
+  forecast: DiskForecast | null;
+}
+
+export interface DiskForecast {
+  /** bytes a day (negative: the free space shrinks) */
+  perDay: number;
+  /** days until less than 1 GB is left, and until the disk is full; null when the free space does not shrink */
+  daysToLow: number | null;
+  daysToFull: number | null;
+}
+
+const GB = 1024 ** 3;
+
+/**
+ * The pace of the free space by least squares over the last 7 days of the samples of the panel (one every 5 minutes), from the
+ * last jump up (a cleaning frees space at once: the pace before it says nothing). At least a day and 12 samples.
+ */
+export function diskForecast(points: { ts: number; free: number }[], now = Date.now(), low = GB): DiskForecast | null {
+  let pts = points.filter((p) => p.ts >= now - 7 * DAY && p.free != null).sort((a, b) => a.ts - b.ts);
+  for (let i = pts.length - 1; i > 0; i--) {
+    if (pts[i].free - pts[i - 1].free > 512 * 1048576) { pts = pts.slice(i); break; }
+  }
+  if (pts.length < 12 || pts[pts.length - 1].ts - pts[0].ts < DAY) return null;
+  const xs = pts.map((p) => p.ts / DAY), ys = pts.map((p) => p.free);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let num = 0, den = 0;
+  for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+  if (den === 0) return null;
+  const perDay = num / den;
+  const free = pts[pts.length - 1].free;
+  // less than 50 MB a day is noise (logs, the database breathing): the space does not run out
+  if (perDay > -50 * 1048576) return { perDay: Math.round(perDay), daysToLow: null, daysToFull: null };
+  const days = (left: number) => Math.max(0, Math.round((left / -perDay) * 10) / 10);
+  return { perDay: Math.round(perDay), daysToLow: free > low ? days(free - low) : 0, daysToFull: days(free) };
+}
+
+/** the samples of the free disk kept by the health history of the panel */
+export function diskSamples(now = Date.now()): { ts: number; free: number }[] {
+  try {
+    return db.prepare('SELECT ts, disk_free AS free FROM health_samples WHERE disk_free IS NOT NULL AND ts >= ? ORDER BY ts').all(now - 7 * DAY) as { ts: number; free: number }[];
+  } catch {
+    return [];
+  }
 }
 
 const ageOf = (p: string, now: number): number => {
@@ -16037,6 +16081,7 @@ export function diskReport(dir = DATA_DIR, now = Date.now()): DiskReport {
     leftovers: { bytes: leftoverBytes, n: leftoverN },
     beforeRestore,
     backups: { n: items.length, bytes: items.reduce((a, b) => a + b.size, 0), items },
+    forecast: dir === DATA_DIR ? diskForecast(diskSamples(now), now) : null,
   };
 }
 
@@ -18311,6 +18356,7 @@ __COREGSM_EOF__
  * and a check of the free disk space every 30 minutes that sends a Discord alert (once per level per day).
  */
 import { systemTarget } from './alertRoute.js';
+import { diskForecast, diskSamples, type DiskForecast } from '../admin/diskUsage.js';
 import { COLORS } from '../discord/palette.js';
 import fs from 'node:fs';
 import type { Express, RequestHandler } from 'express';
@@ -18346,11 +18392,19 @@ function diskNow(): { free: number; total: number } | null {
 
 const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
 
+const safeForecast = (now: number): DiskForecast | null => {
+  try { return diskForecast(diskSamples(now), now); } catch { return null; }
+};
+
 /** the low-disk message: also used by the message gallery in the admin */
-export function diskEmbed(level: 'warn' | 'bad', free: number, total: number) {
+export function diskEmbed(level: 'warn' | 'bad', free: number, total: number, forecast: DiskForecast | null = null) {
+  // at the pace of the last days: when it ends
+  const pace = forecast && forecast.daysToFull != null
+    ? `\n📉 Свободное место уходит примерно на ${gb(-forecast.perDay)} ГБ в сутки: при таком темпе диск заполнится ${forecast.daysToFull < 1 ? 'меньше чем за сутки' : `примерно через ${Math.round(forecast.daysToFull)} дн.`}`
+    : '';
   return {
     title: level === 'bad' ? '💾 Заканчивается место на диске' : '💾 Остаётся мало места на диске',
-    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
+    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.${pace}\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
     color: level === 'bad' ? COLORS.bad : COLORS.warn,
   };
 }
@@ -18373,7 +18427,7 @@ export function checkDisk(now = Date.now()): boolean {
   enqueueAlert('disk', 'CoreGSM', {
     content: level === 'bad' ? (s.mention === 'everyone' ? '@everyone' : s.mention === 'here' ? '@here' : '') : '',
     mention: level === 'bad' ? s.mention : 'none',
-    embed: diskEmbed(level, d.free, d.total),
+    embed: diskEmbed(level, d.free, d.total, safeForecast(now)),
   });
   return true;
 }
@@ -128937,6 +128991,7 @@ interface DiskReport {
   leftovers: { bytes: number; n: number };
   beforeRestore: { bytes: number; at: number } | null;
   backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+  forecast?: { perDay: number; daysToLow: number | null; daysToFull: number | null } | null;
 }
 
 const PART = {
@@ -128989,6 +129044,15 @@ export default function DiskCard() {
           <i key={p.key} className={p.key === 'outside' ? 'bg-mute' : i % 2 ? 'bg-link' : 'bg-brand'} style={{ width: `${(p.bytes / used) * 100}%`, opacity: p.key === 'outside' ? 0.45 : 1 - i * 0.08 }} />
         ))}
       </div>
+      {r.forecast && (
+        <p className={`text-sm font-semibold ${r.forecast.daysToFull != null && r.forecast.daysToFull <= 7 ? 'text-warn' : 'text-mute'}`}>
+          {r.forecast.daysToFull == null
+            ? t('dsk.fc.stable')
+            : r.forecast.daysToFull < 1
+              ? t('dsk.fc.soon', { v: size(-r.forecast.perDay) })
+              : t('dsk.fc.full', { v: size(-r.forecast.perDay), d: Math.round(r.forecast.daysToFull) })}
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {rows.map((p) => (
           <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
@@ -156636,6 +156700,9 @@ const en: Record<keyof typeof ru, string> = {
   'gn.in.out.slow': "🛰️ The ping of the panel to the server grew to {ping} ms (usually {usual} ms) — trouble in the network of the host.",
   'gn.in.out.ok': "🛰️ The panel saw the server as usual{ping} — the server and its network were fine, the drop was on the way from the players.",
   'gn.in.out.pingOk': " (ping {n} ms)",
+  'dsk.fc.full': "📉 The free space goes by about {v} a day — the disk fills in about {d} days.",
+  'dsk.fc.soon': "📉 The free space goes by about {v} a day — the disk may fill in less than a day!",
+  'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
 };
 
 export default en;
@@ -162319,6 +162386,9 @@ const ru = {
   'gn.in.out.slow': "🛰️ Пинг панели до сервера вырос до {ping} мс (обычно {usual} мс) — проблемы сети хостера.",
   'gn.in.out.ok': "🛰️ Панель видела сервер как обычно{ping} — сам сервер и его сеть были в порядке, обрыв на пути от игроков.",
   'gn.in.out.pingOk': " (пинг {n} мс)",
+  'dsk.fc.full': "📉 Свободное место уходит примерно на {v} в сутки — диск заполнится примерно через {d} дн.",
+  'dsk.fc.soon': "📉 Свободное место уходит примерно на {v} в сутки — диск может заполниться меньше чем за сутки!",
+  'dsk.fc.stable': "📈 Свободное место за последние дни не уменьшается.",
 };
 
 export default ru;

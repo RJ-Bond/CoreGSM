@@ -13,6 +13,7 @@ interface DiskReport {
   leftovers: { bytes: number; n: number };
   beforeRestore: { bytes: number; at: number } | null;
   backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+  forecast?: { perDay: number; daysToLow: number | null; daysToFull: number | null } | null;
 }
 
 const PART = {
@@ -65,6 +66,15 @@ export default function DiskCard() {
           <i key={p.key} className={p.key === 'outside' ? 'bg-mute' : i % 2 ? 'bg-link' : 'bg-brand'} style={{ width: `${(p.bytes / used) * 100}%`, opacity: p.key === 'outside' ? 0.45 : 1 - i * 0.08 }} />
         ))}
       </div>
+      {r.forecast && (
+        <p className={`text-sm font-semibold ${r.forecast.daysToFull != null && r.forecast.daysToFull <= 7 ? 'text-warn' : 'text-mute'}`}>
+          {r.forecast.daysToFull == null
+            ? t('dsk.fc.stable')
+            : r.forecast.daysToFull < 1
+              ? t('dsk.fc.soon', { v: size(-r.forecast.perDay) })
+              : t('dsk.fc.full', { v: size(-r.forecast.perDay), d: Math.round(r.forecast.daysToFull) })}
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {rows.map((p) => (
           <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">

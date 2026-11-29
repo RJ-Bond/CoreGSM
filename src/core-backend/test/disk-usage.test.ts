@@ -41,4 +41,14 @@ describe('disk space', () => {
   it('keeps the newest backups', () => {
     assert.deepEqual(D.backupsBeyond([{ createdAt: 1 }, { createdAt: 3 }, { createdAt: 2 }], 2), [{ createdAt: 1 }]);
   });
+  it('says when the disk fills at the pace of the last days, and keeps quiet without a day of history', () => {
+    const now = Date.UTC(2026, 10, 29), GB = 1024 ** 3, DAY = 86_400_000;
+    const pts = Array.from({ length: 3 * 288 + 1 }, (_, i) => ({ ts: now - 3 * DAY + i * 300_000, free: 6 * GB - (i / 288) * 0.8 * GB }));
+    const f = D.diskForecast(pts, now)!;
+    assert.equal(f.daysToLow, 3.2);
+    assert.equal(f.daysToFull, 4.5);
+    assert.equal(D.diskForecast(pts.slice(-5), now), null);
+    const flat = pts.map((p) => ({ ...p, free: 6 * GB }));
+    assert.deepEqual(D.diskForecast(flat, now), { perDay: 0, daysToLow: null, daysToFull: null });
+  });
 });

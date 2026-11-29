@@ -4,6 +4,7 @@
  * and a check of the free disk space every 30 minutes that sends a Discord alert (once per level per day).
  */
 import { systemTarget } from './alertRoute.js';
+import { diskForecast, diskSamples, type DiskForecast } from '../admin/diskUsage.js';
 import { COLORS } from '../discord/palette.js';
 import fs from 'node:fs';
 import type { Express, RequestHandler } from 'express';
@@ -39,11 +40,19 @@ function diskNow(): { free: number; total: number } | null {
 
 const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
 
+const safeForecast = (now: number): DiskForecast | null => {
+  try { return diskForecast(diskSamples(now), now); } catch { return null; }
+};
+
 /** the low-disk message: also used by the message gallery in the admin */
-export function diskEmbed(level: 'warn' | 'bad', free: number, total: number) {
+export function diskEmbed(level: 'warn' | 'bad', free: number, total: number, forecast: DiskForecast | null = null) {
+  // at the pace of the last days: when it ends
+  const pace = forecast && forecast.daysToFull != null
+    ? `\n📉 Свободное место уходит примерно на ${gb(-forecast.perDay)} ГБ в сутки: при таком темпе диск заполнится ${forecast.daysToFull < 1 ? 'меньше чем за сутки' : `примерно через ${Math.round(forecast.daysToFull)} дн.`}`
+    : '';
   return {
     title: level === 'bad' ? '💾 Заканчивается место на диске' : '💾 Остаётся мало места на диске',
-    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
+    description: `Свободно **${gb(free)} ГБ** из ${gb(total)} ГБ (**${diskFreePct(free, total)}%**).\nБэкапы, база и картинки хранятся на этом диске — освободите место, пока панель не начала сбоить.${pace}\n🧹 Что занимает место и кнопка очистки: «Система» → «Место на диске». На сервере: \`sudo coregsm clean\` (кеш Docker, журналы).`,
     color: level === 'bad' ? COLORS.bad : COLORS.warn,
   };
 }
@@ -66,7 +75,7 @@ export function checkDisk(now = Date.now()): boolean {
   enqueueAlert('disk', 'CoreGSM', {
     content: level === 'bad' ? (s.mention === 'everyone' ? '@everyone' : s.mention === 'here' ? '@here' : '') : '',
     mention: level === 'bad' ? s.mention : 'none',
-    embed: diskEmbed(level, d.free, d.total),
+    embed: diskEmbed(level, d.free, d.total, safeForecast(now)),
   });
   return true;
 }

@@ -5340,6 +5340,9 @@ const en: Record<keyof typeof ru, string> = {
   'gn.in.out.slow': "🛰️ The ping of the panel to the server grew to {ping} ms (usually {usual} ms) — trouble in the network of the host.",
   'gn.in.out.ok': "🛰️ The panel saw the server as usual{ping} — the server and its network were fine, the drop was on the way from the players.",
   'gn.in.out.pingOk': " (ping {n} ms)",
+  'dsk.fc.full': "📉 The free space goes by about {v} a day — the disk fills in about {d} days.",
+  'dsk.fc.soon': "📉 The free space goes by about {v} a day — the disk may fill in less than a day!",
+  'dsk.fc.stable': "📈 The free space has not been shrinking over the last days.",
 };
 
 export default en;

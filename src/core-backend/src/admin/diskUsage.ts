@@ -11,7 +11,7 @@ import type { Express, RequestHandler } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { DATA_DIR } from '../db.js';
+import { DATA_DIR, db } from '../db.js';
 import { log } from '../logger.js';
 import { BACKUP_DIR, listBackups } from './backup.js';
 
@@ -45,6 +45,50 @@ export interface DiskReport {
   leftovers: { bytes: number; n: number };
   beforeRestore: { bytes: number; at: number } | null;
   backups: { n: number; bytes: number; items: { name: string; size: number; createdAt: number }[] };
+  /** at the pace of the last days: how fast the free space goes and when it ends (null: not enough history) */
+  forecast: DiskForecast | null;
+}
+
+export interface DiskForecast {
+  /** bytes a day (negative: the free space shrinks) */
+  perDay: number;
+  /** days until less than 1 GB is left, and until the disk is full; null when the free space does not shrink */
+  daysToLow: number | null;
+  daysToFull: number | null;
+}
+
+const GB = 1024 ** 3;
+
+/**
+ * The pace of the free space by least squares over the last 7 days of the samples of the panel (one every 5 minutes), from the
+ * last jump up (a cleaning frees space at once: the pace before it says nothing). At least a day and 12 samples.
+ */
+export function diskForecast(points: { ts: number; free: number }[], now = Date.now(), low = GB): DiskForecast | null {
+  let pts = points.filter((p) => p.ts >= now - 7 * DAY && p.free != null).sort((a, b) => a.ts - b.ts);
+  for (let i = pts.length - 1; i > 0; i--) {
+    if (pts[i].free - pts[i - 1].free > 512 * 1048576) { pts = pts.slice(i); break; }
+  }
+  if (pts.length < 12 || pts[pts.length - 1].ts - pts[0].ts < DAY) return null;
+  const xs = pts.map((p) => p.ts / DAY), ys = pts.map((p) => p.free);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let num = 0, den = 0;
+  for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+  if (den === 0) return null;
+  const perDay = num / den;
+  const free = pts[pts.length - 1].free;
+  // less than 50 MB a day is noise (logs, the database breathing): the space does not run out
+  if (perDay > -50 * 1048576) return { perDay: Math.round(perDay), daysToLow: null, daysToFull: null };
+  const days = (left: number) => Math.max(0, Math.round((left / -perDay) * 10) / 10);
+  return { perDay: Math.round(perDay), daysToLow: free > low ? days(free - low) : 0, daysToFull: days(free) };
+}
+
+/** the samples of the free disk kept by the health history of the panel */
+export function diskSamples(now = Date.now()): { ts: number; free: number }[] {
+  try {
+    return db.prepare('SELECT ts, disk_free AS free FROM health_samples WHERE disk_free IS NOT NULL AND ts >= ? ORDER BY ts').all(now - 7 * DAY) as { ts: number; free: number }[];
+  } catch {
+    return [];
+  }
 }
 
 const ageOf = (p: string, now: number): number => {
@@ -98,6 +142,7 @@ export function diskReport(dir = DATA_DIR, now = Date.now()): DiskReport {
     leftovers: { bytes: leftoverBytes, n: leftoverN },
     beforeRestore,
     backups: { n: items.length, bytes: items.reduce((a, b) => a + b.size, 0), items },
+    forecast: dir === DATA_DIR ? diskForecast(diskSamples(now), now) : null,
   };
 }
 
