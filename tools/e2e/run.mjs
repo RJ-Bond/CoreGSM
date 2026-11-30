@@ -261,6 +261,85 @@ await scenario('14 the look is there from the first paint and never taken off du
   await fresh.close();
 });
 
+/** a phone that has seen the hints; `errors` collects the script errors of its pages */
+const phoneContext = async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 800 }, locale: 'ru-RU', hasTouch: true, isMobile: true });
+  await c.addInitScript(() => { try { localStorage.setItem('coregsm_tour_done', '1'); } catch { /* ignore */ } });
+  const errors = [];
+  c.on('page', (p) => p.on('pageerror', (e) => errors.push(e.message)));
+  return { c, errors };
+};
+/** nothing sticks out to the side, and no text key shows in place of a text */
+const looksWhole = async (p, where) => {
+  const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(over <= 1, `${where}: the page scrolls sideways by ${over}px`);
+  const raw = (await p.locator('body').innerText()).match(/(^|\s)(adm|d2|gn|ne|nw|srv|pf|home)\.[a-z0-9_]+(\.[A-Za-z0-9_]+)*(?=\s|$)/m);
+  check(!raw, `${where}: a text key is shown instead of a text: ${raw?.[0].trim()}`);
+};
+
+await scenario('16 phone: the main page shows the servers and a tap opens one', async () => {
+  const servers = ok(await call('/api/servers'), 'servers');
+  const { c, errors } = await phoneContext();
+  const pp = await c.newPage();
+  await pp.goto(panel + '/servers', { waitUntil: 'networkidle' });
+  const link = pp.locator(servers.map((s) => `main a[href="/servers/${s.id}"]`).join(', ')).filter({ visible: true }).first();
+  await link.waitFor({ timeout: 10000 });
+  await looksWhole(pp, '/servers');
+  const href = await link.getAttribute('href');
+  await link.tap();
+  await pp.waitForURL((u) => u.pathname === href, { timeout: 10000 });
+  await pp.waitForLoadState('networkidle');
+  await looksWhole(pp, href);
+  await pp.locator('nav.nav-bottom').getByRole('link', { name: 'Серверы' }).tap();
+  await pp.waitForURL((u) => u.pathname === '/servers', { timeout: 10000 });
+  check(!errors.length, 'script error: ' + errors[0]);
+  await c.close();
+});
+
+await scenario('17 phone: a news item opens from the feed and reads without sideways scrolling', async () => {
+  check(state.newsId, 'no news item from scenario 3');
+  const { c, errors } = await phoneContext();
+  const pp = await c.newPage();
+  await pp.goto(panel + '/news', { waitUntil: 'networkidle' });
+  // the whole card is one link: the tap lands on the card, not on a particular word of it
+  const card = pp.locator('article.nb', { hasText: 'E2E release notes' }).first();
+  await card.waitFor({ timeout: 10000 });
+  await looksWhole(pp, '/news');
+  await card.tap();
+  await pp.waitForURL((u) => u.pathname === '/news/' + state.newsId, { timeout: 10000 });
+  await pp.getByText('Plain text of the news item').filter({ visible: true }).first().waitFor({ timeout: 10000 });
+  await pp.getByText('First e2e comment').first().waitFor({ timeout: 10000 });
+  await looksWhole(pp, '/news/' + state.newsId);
+  check(!errors.length, 'script error: ' + errors[0]);
+  await c.close();
+});
+
+await scenario('18 phone: the admin area moves between its sections and opens the server form', async () => {
+  const { c, errors } = await phoneContext();
+  const pp = await c.newPage();
+  await pp.goto(panel + '/login', { waitUntil: 'networkidle' });
+  await pp.locator('input[autocomplete="username"], input[name="username"], input[type="text"]').first().fill(ADMIN.username);
+  const pw = pp.locator('input[type="password"]').first();
+  await pw.fill(ADMIN.password);
+  await pw.press('Enter');
+  await pp.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
+  await pp.goto(panel + '/admin/servers', { waitUntil: 'networkidle' });
+  // every section brings its own code: each one has to arrive and draw its heading
+  for (const id of ['discord', 'news', 'alerts', 'users', 'settings', 'servers']) {
+    await pp.locator('.adm-mnav-btn').tap();
+    await pp.locator(`.adm-mnav-pop a[href="/admin/${id}"]`).tap();
+    await pp.waitForURL((u) => u.pathname.startsWith('/admin/' + id), { timeout: 10000 });
+    await pp.waitForLoadState('networkidle');
+    await pp.locator('main h1').filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    await looksWhole(pp, '/admin/' + id);
+  }
+  await pp.goto(panel + '/admin/servers/new', { waitUntil: 'networkidle' });
+  await pp.locator('#srv-host').waitFor({ timeout: 10000 });
+  await looksWhole(pp, '/admin/servers/new');
+  check(!errors.length, 'script error: ' + errors[0]);
+  await c.close();
+});
+
 await scenario('13 the public and admin pages open without script errors', async () => {
   pageErrors.length = 0;
   for (const p of ['/servers', '/status', '/community', '/bans', '/news', '/news/' + state.newsId, '/admin', '/admin/servers', '/admin/news', '/profile']) {
