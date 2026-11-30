@@ -9,7 +9,8 @@ const FRAME_MS = 32;
 const SERVERS_MS = 60_000;
 
 /** should the picture stand still: the person asked for less motion, or the traffic and the device are spared */
-const still = () => prefersReducedMotion() || document.documentElement.dataset.lite === '1';
+// in the admin area too: the lines run under tables and forms
+const still = () => prefersReducedMotion() || document.documentElement.dataset.lite === '1' || document.documentElement.dataset.page === 'admin';
 
 function colours() {
   const css = getComputedStyle(document.documentElement);

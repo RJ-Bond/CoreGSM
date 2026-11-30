@@ -5,7 +5,7 @@ import { api, type BackupInfo, type BotStatus, type CertInfo, type Server, type 
 import type { OverviewData } from '../components/servers/overviewLogic';
 import { t, useI18n, type TKey } from '../i18n';
 import { AdminPage, Button, PageHead, Section, SmoothArea, ago, fmtDateTime, toast, usePoll, fail } from '../ui';
-import { Icon, IconCheck } from '../icons';
+import { Icon } from '../icons';
 import { downloadFile } from './Backups';
 
 interface AuditRow { id: number; ts: number; actor: string; action: string; detail: string }
@@ -61,22 +61,8 @@ function usePreviousVisit(): number | null {
   return prev.current || null;
 }
 
-const REASON_HREF: Record<string, string> = {
-  flags: '/admin/health', down: '/admin/servers', bot: '/admin/settings/bot', cert: '/admin/system', backup: '/admin/settings/updates', pending: '/admin/users', update: '/admin/settings/updates',
-};
-
-const REASON_TEXT: Record<string, TKey> = {
-  flags: 'd2.ao.r.flags',
-  down: 'd2.ao.r.down',
-  bot: 'd2.ao.r.bot',
-  cert: 'd2.ao.r.cert',
-  backup: 'd2.ao.r.backup',
-  pending: 'd2.ao.r.pending',
-  update: 'd2.ao.r.update',
-};
-
-/** The ring of the panel's health: the number in the middle, the reasons under it */
-function HealthRing({ score, reasons }: { score: number; reasons: { id: string; cost: number; tone: string }[] }) {
+/** The ring of the panel's health: the number on the left, what needs attention on the right */
+function HealthRing({ score, children }: { score: number; children: ReactNode }) {
   useI18n();
   const R = 38;
   const C = 2 * Math.PI * R;
@@ -88,21 +74,9 @@ function HealthRing({ score, reasons }: { score: number; reasons: { id: string; 
         <circle cx="50" cy="50" r={R} className={`adm-ring-fg is-${tone}`} strokeDasharray={C} strokeDashoffset={C * (1 - score / 100)} transform="rotate(-90 50 50)" />
         <text x="50" y="56" textAnchor="middle" className="adm-ring-n">{score}</text>
       </svg>
-      <div className="min-w-0">
-        <p className="font-extrabold">{score >= 90 ? t('d2.ao.h.ok') : score >= 65 ? t('d2.ao.h.look') : t('d2.ao.h.act')}</p>
-        {reasons.length === 0 ? (
-          <p className="text-sm font-semibold text-mute">{t('d2.ao.h.allOk')}</p>
-        ) : (
-          <ul className="mt-1 flex flex-wrap gap-1.5">
-            {reasons.map((r) => (
-              <li key={r.id}>
-                {REASON_HREF[r.id]
-                  ? <a href={REASON_HREF[r.id]} className={`adm-reason is-${r.tone}`}>{REASON_TEXT[r.id] ? t(REASON_TEXT[r.id]) : r.id} <b>−{r.cost}</b><span className="adm-reason-go">{t('adm.ov.fix')} →</span></a>
-                  : <span className={`adm-reason is-${r.tone}`}>{REASON_TEXT[r.id] ? t(REASON_TEXT[r.id]) : r.id} <b>−{r.cost}</b></span>}
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="min-w-0 flex-1 basis-72">
+        <h2 className="mb-2 font-extrabold">{score >= 90 ? t('d2.ao.h.ok') : score >= 65 ? t('d2.ao.h.look') : t('d2.ao.h.act')}</h2>
+        {children}
       </div>
     </section>
   );
@@ -156,7 +130,7 @@ function auditTone(action: string): string {
 export default function AdminOverview() {
   useI18n();
   const [raw, setRaw] = useState<Raw | null>(null);
-  const [busy, setBusy] = useState<'poll' | 'backup' | null>(null);
+  const [busy, setBusy] = useState<'poll' | 'backup' | 'make' | null>(null);
   const { me } = useAuth();
   const [mine, setMine] = useState(false);
 
@@ -236,6 +210,18 @@ export default function AdminOverview() {
     setBusy(null);
   };
 
+  const makeBackup = async () => {
+    setBusy('make');
+    try {
+      await api('/backups/run', 'POST');
+      toast(t('adm.ov.backupMade'));
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+    setBusy(null);
+  };
+
   return (
     <AdminPage head={<PageHead title={t('adm.ov.title')} subtitle={t('adm.ov.subtitle')} icon={<Icon size={22}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></Icon>} />}>
       {!raw ? (
@@ -245,7 +231,21 @@ export default function AdminOverview() {
         </div>
       ) : (
         <>
-          <HealthRing score={health.score} reasons={health.reasons} />
+          <HealthRing score={health.score}>
+            {attention.length === 0 ? (
+              <p className="text-sm font-semibold text-mute">{t('d2.ao.h.allOk')}</p>
+            ) : (
+              <ul className="space-y-2" aria-label={t('adm.ov.attn')}>
+                {attention.map((a) => (
+                  <li key={a.id} className={`adm-attn is-${a.tone}`}>
+                    <span className="adm-attn-dot" aria-hidden />
+                    <span className="min-w-0 flex-1 font-bold">{a.text}</span>
+                    <a href={a.href} className="btn btn-soft btn-sm">{t('adm.ov.fix')}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </HealthRing>
 
           <div className="adm-tiles">
             <Tile label={t('adm.ov.servers')} value={servers.length ? `${online} / ${servers.length}` : '–'} tone={servers.length === 0 ? undefined : down.length ? 'bad' : 'ok'} href="/admin/servers" />
@@ -256,7 +256,7 @@ export default function AdminOverview() {
               value={raw.backups ? (lastBackup ? ago(lastBackup) : t('adm.ov.noBackup')) : '–'}
               tone={raw.backups && !lastBackup ? 'bad' : raw.backups && Date.now() - lastBackup > WEEK ? 'warn' : undefined}
               href="/admin/settings/updates"
-              action={raw.backups && (!lastBackup || Date.now() - lastBackup > WEEK) ? <Button type="button" variant="soft" loading={busy === 'backup'} onClick={() => void backupNow()}>{t('adm.ov.backupNow')}</Button> : undefined}
+              action={raw.backups && (!lastBackup || Date.now() - lastBackup > WEEK) ? <Button type="button" variant="soft" loading={busy === 'make'} onClick={() => void makeBackup()}>{t('adm.ov.backupMake')}</Button> : undefined}
             />
           </div>
 
@@ -288,28 +288,6 @@ export default function AdminOverview() {
               <a href="/admin/journal" className="text-sm font-extrabold text-link hover:underline">{t('adm.ov.journal')}</a>
             </Section>
           )}
-
-          <Section title={t('adm.ov.attn')}>
-            {attention.length === 0 ? (
-              <div className="st-calm">
-                <IconCheck size={14} />
-                <div>
-                  <p className="font-extrabold">{t('adm.ov.allGood')}</p>
-                  <p className="text-sm font-semibold text-mute">{t('adm.ov.allGoodText')}</p>
-                </div>
-              </div>
-            ) : (
-              <ul className="space-y-2">
-                {attention.map((a) => (
-                  <li key={a.id} className={`adm-attn is-${a.tone}`}>
-                    <span className="adm-attn-dot" aria-hidden />
-                    <span className="min-w-0 flex-1 font-bold">{a.text}</span>
-                    <a href={a.href} className="btn btn-soft btn-sm">{t('adm.ov.fix')}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
 
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <Section title={t('adm.ov.chart')} description={raw.overview?.peak ? t('adm.ov.chartPeak', { k: raw.overview.peak.players }) : undefined}>

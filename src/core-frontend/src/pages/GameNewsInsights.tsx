@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import type { NewsServerInfo } from '../gameNews';
 import { t, useI18n } from '../i18n';
@@ -73,9 +73,9 @@ function Outages({ server }: { server: number }) {
   const [hours, setHours] = useState<(typeof PERIODS)[number]>(24);
   const [r, setR] = useState<OutagesReport | null>(null);
   const [shown, setShown] = useState(10);
-  const load = () => api<OutagesReport>(`/game-news/outages?server=${server}&hours=${hours}`).then(setR).catch(() => undefined);
+  const load = useCallback(() => api<OutagesReport>(`/game-news/outages?server=${server}&hours=${hours}`).then(setR).catch(() => undefined), [server, hours]);
   usePoll(load, 60_000);
-  useEffect(() => { setR(null); setShown(10); void load(); }, [server, hours]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setR(null); setShown(10); void load(); }, [load]);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

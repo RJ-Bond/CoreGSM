@@ -57,9 +57,9 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
       api<{ items: ConnectionItem[] }>(`/game-news/connections?player=${q}&limit=300`).then((r) => r.items).catch(() => [] as ConnectionItem[]),
       api<{ bans: ModBan[]; log: ModEntry[] }>(`/game-news/moderation?player=${q}`).catch(() => ({ bans: [] as ModBan[], log: [] as ModEntry[] })),
       api<{ items: Link[] }>('/game-news/links').then((r) => r.items).catch(() => [] as Link[]),
-    ]).then(([conn, mod, links]) => {
+    ]).then(([visits, mod, links]) => {
       if (off) return;
-      setFacts(playerFacts(nick, conn, mod.log, mod.bans));
+      setFacts(playerFacts(nick, visits, mod.log, mod.bans));
       setLog(mod.log.filter((l) => l.nick.toLowerCase() === nick.toLowerCase()).slice(0, 5));
       setLink(links.find((l) => l.nick.toLowerCase() === nick.toLowerCase()) ?? null);
     });

@@ -5,7 +5,7 @@ import { api, type Binding, type CertInfo, type Server, type ServerInput, type S
 import { useAuth } from '../auth';
 import { t, useI18n } from '../i18n';
 import type { MaintenanceWindow } from '../maintenance';
-import { AdminPage as PageStack, Empty, ErrorLine, IconArrowUp, LoadError, IconClose, IconRefresh, IconServers, PageHead, toast, undoable, usePoll, navigate, fail } from '../ui';
+import { Logo, AdminPage as PageStack, Empty, ErrorLine, IconArrowUp, LoadError, IconClose, IconRefresh, IconServers, PageHead, toast, undoable, usePoll, navigate, fail } from '../ui';
 import { ADMIN_GROUPS, ADMIN_SECTIONS, OVERVIEW_SECTION, SECTION_PERM, START_SECTION, type AdminSection } from './adminNav';
 import { PINS_KEY, PINS_MAX, movePin, readIds, togglePin, writeIds } from './adminShortcuts';
 import AdminMobileNav, { type MobileNavGroup } from './AdminMobileNav';
@@ -231,6 +231,7 @@ export default function AdminPage({ sub, updateAvailable }: { sub: string; updat
         {ind && <span className="adm-ind" aria-hidden style={{ transform: `translate(${ind.x}px, ${ind.y}px)`, width: ind.w, height: ind.h }} />}
         {isAdmin ? (
           <>
+            <a href="/servers" className="adm-site"><Logo size={28} alt="" /><span className="adm-lbl">{t('adm.nav.site')}</span></a>
             <button type="button" className="adm-find max-md:hidden" onClick={() => window.dispatchEvent(new Event('coregsm:palette'))}>
               <span aria-hidden>⌕</span>
               <span className="min-w-0 flex-1 truncate text-left">{t('adm.nav.search')}</span>
@@ -295,7 +296,7 @@ export default function AdminPage({ sub, updateAvailable }: { sub: string; updat
           </div>
         )}
         {!home && isAdmin && current === 'servers' && <AdminStatusBar />}
-        {!home && current !== 'start' && current !== 'overview' && (
+        {!home && !!crumb && (
           <nav className="adm-crumbs" aria-label={t('adm.crumb.aria')}>
             <a href="/admin/overview">{t('nav.admin')}</a>
             <span aria-hidden>›</span>

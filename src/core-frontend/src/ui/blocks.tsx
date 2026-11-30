@@ -163,7 +163,8 @@ export function PageHead({ title, subtitle, icon, hint, help, children }: { titl
   const hintKey = `coregsm_hint_${title}`;
   // a page's hint is shown on the first visit only; later visits start with it folded (the «i» button brings it back)
   const seenKey = `coregsm_hintseen_${title}`;
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hintKey) === '1' || localStorage.getItem(seenKey) === '1'; } catch { return false; } });
+  // in the admin area it starts folded: the content comes first, the «i» button opens it
+  const [hidden, setHidden] = useState(() => { try { return window.location.pathname.startsWith('/admin') || localStorage.getItem(hintKey) === '1' || localStorage.getItem(seenKey) === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem(seenKey, '1'); } catch { /* not remembered */ } }, [seenKey]);
   const setHint = (off: boolean) => { setHidden(off); try { if (off) localStorage.setItem(hintKey, '1'); else localStorage.removeItem(hintKey); } catch { /* not remembered */ } };
   const hasHint = !!(hint || help);

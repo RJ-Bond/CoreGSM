@@ -232,27 +232,26 @@ export function AdminServersTable({ servers, a }: { servers: Server[]; a: TableA
             </table>
           </div>
 
-          {/* a phone: a card per server */}
+          {/* a phone: a row per server, the actions in the menu */}
           <div className="adm-cards" data-hide-md={view === 'table' ? 'true' : undefined}>
             {rows.map((s) => (
-              <div key={s.id} className="tile adm-card flex flex-wrap items-center gap-x-3 gap-y-2 p-3.5" data-state={s.maintenance ? 'maint' : !s.online && s.hasStatus ? 'off' : isLag(s) ? 'lag' : 'on'} data-selected={sel.includes(s.id) ? 'true' : undefined}>
+              <div key={s.id} className="tile adm-card flex items-center gap-3 px-3 py-2.5" data-state={s.maintenance ? 'maint' : !s.online && s.hasStatus ? 'off' : isLag(s) ? 'lag' : 'on'} data-selected={sel.includes(s.id) ? 'true' : undefined}>
                 <input type="checkbox" className="srv-check" checked={sel.includes(s.id)} onChange={() => toggle(s.id)} aria-label={`${t('adm.tbl.select')}: ${s.name}`} />
-                <GameAvatar game={s.game} size={40} />
-                <div className="min-w-0 flex-1 basis-40">
-                  <a href={`/servers/${s.id}`} title={s.name} className="block wrap-break-word font-extrabold leading-tight">{s.name}</a>
-                  <div className="text-xs font-semibold text-mute [overflow-wrap:anywhere]">{gameLabel(s.game)} · <span className="font-mono">{s.host}:{s.port}</span></div>
-                </div>
-                <StatusPill online={s.online} known={s.hasStatus} lag={isLag(s)} maintenance={!!s.maintenance} />
-                {stateLine(s) && <div className="w-full text-xs font-semibold text-mute">{stateLine(s)}</div>}
-                <div className="flex w-full items-center gap-2 text-sm font-semibold text-mute">
-                  <span className="tabular-nums">{s.online ? <><b className="text-ink">{s.players}</b>/{s.maxPlayers}</> : '—'}</span>
-                  <span className="whitespace-nowrap">· {ago(s.updatedAt)}</span>
-                  <div className="ml-auto flex items-center gap-1">
-                    <button type="button" className="row-act" aria-label={`${t('adm.tbl.poll')}: ${s.name}`} onClick={() => a.onRefresh(s)} disabled={a.busyId === s.id}><IconRefresh spinning={a.busyId === s.id} /></button>
-                    <button type="button" className="btn btn-soft btn-sm" aria-label={`${t('adm.tbl.edit')}: ${s.name}`} onClick={() => a.onEdit(s)}><IconEdit /><span className="max-[400px]:sr-only">{t('adm.tbl.edit')}</span></button>
-                    <RowMenu label={`${t('adm.tbl.more')}: ${s.name}`} items={menuItems(s)} />
+                <GameAvatar game={s.game} size={36} />
+                <div className="min-w-0 flex-1">
+                  <a href={`/servers/${s.id}`} title={s.name} className="block truncate font-extrabold leading-tight">{s.name}</a>
+                  <div className="truncate text-xs font-semibold text-mute">
+                    <span className="tabular-nums">{s.online ? <><b className="text-ink">{s.players}</b>/{s.maxPlayers}</> : '—'}</span>
+                    {' · '}{stateLine(s) || gameLabel(s.game)}
                   </div>
                 </div>
+                <span className={`adm-card-dot ${s.maintenance ? 'is-maint' : !s.hasStatus ? '' : !s.online ? 'is-off' : isLag(s) ? 'is-lag' : 'is-on'}`} aria-hidden />
+                <span className="sr-only">{s.maintenance ? t('adm.tbl.d.maint') : s.online ? t('d2.srv.f.online') : t('d2.srv.f.offline')}</span>
+                <RowMenu label={`${t('adm.tbl.more')}: ${s.name}`} items={[
+                  { key: 'edit', label: t('adm.tbl.edit'), onSelect: () => a.onEdit(s) },
+                  { key: 'poll', label: t('adm.tbl.poll'), disabled: a.busyId === s.id, onSelect: () => a.onRefresh(s) },
+                  ...menuItems(s),
+                ]} />
               </div>
             ))}
           </div>

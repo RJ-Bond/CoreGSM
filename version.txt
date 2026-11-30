@@ -1,3 +1,3 @@
-build=5a955aa49a6d
-sha256=6a8e169d7ccfaec78be012a4a53b08abc0b6ea30ead16ff2cda59c73fc12b89b
-version=1.3.1
+build=7e28ac16af99
+sha256=42b47acb9015741ffbf78c0ce2e2a3bacf76bc5a48a2c54e5d3da39140054284
+version=1.3.2

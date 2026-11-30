@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
@@ -336,8 +336,8 @@ function Peek({ c, servers, children }: { c: Card; servers: Server[] | null | un
   const [at, setAt] = useState<{ left: number; top: number; up: boolean } | null>(null);
   const host = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | null>(null);
-  const stop = () => { if (timer.current != null) window.clearTimeout(timer.current); timer.current = null; };
-  useEffect(() => stop, []);
+  const stop = useCallback(() => { if (timer.current != null) window.clearTimeout(timer.current); timer.current = null; }, []);
+  useEffect(() => stop, [stop]);
   useEffect(() => {
     if (!at) return undefined;
     const close = () => setAt(null);

@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="5a955aa49a6d"
+COREGSM_BUILD="7e28ac16af99"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.1"
+COREGSM_VERSION="1.3.2"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -24225,6 +24225,9 @@ export const ERRORS = {
   appeal_decided: 'По этой заявке решение уже принято',
   appeal_thread_full: 'В переписке слишком много сообщений',
   incident_not_found: 'Сбой не найден: возможно, история опросов за это время уже удалена',
+  disk_clean_failed: 'Не удалось освободить место: {reason}',
+  game_preview_bad: 'Выберите сервер, ник и введите текст',
+  game_no_token: 'Для сервера не создан токен плагина',
   slug_format: 'Короткое имя: латиница, цифры и дефисы, от 2 до 40 знаков',
   slug_number: 'Короткое имя не может состоять только из цифр',
   slug_taken: 'Это короткое имя уже занято другим сервером',
@@ -126469,9 +126472,14 @@ export function useAutosave<V>({ value, saved, validate, save, delay = 900, enab
     }
   }, []);
 
-  // the server value changed (a reload): take it as the new baseline unless the user has an unsaved edit
+  // the server value changed (a reload): take it as the new baseline unless the user has an unsaved edit. A form that
+  // already holds what the server has (the answer arrived and filled the fields in the same render) is not edited either
   useEffect(() => {
-    if (!equal(saved, baseline.current) && equal(latest.current, baseline.current)) baseline.current = saved;
+    if (equal(saved, baseline.current)) return;
+    const filled = equal(latest.current, saved);
+    if (!filled && !equal(latest.current, baseline.current)) return;
+    baseline.current = saved;
+    if (filled) setStatus((s) => (s === 'dirty' || s === 'invalid' ? 'idle' : s));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
 
@@ -130355,7 +130363,8 @@ const FRAME_MS = 32;
 const SERVERS_MS = 60_000;
 
 /** should the picture stand still: the person asked for less motion, or the traffic and the device are spared */
-const still = () => prefersReducedMotion() || document.documentElement.dataset.lite === '1';
+// in the admin area too: the lines run under tables and forms
+const still = () => prefersReducedMotion() || document.documentElement.dataset.lite === '1' || document.documentElement.dataset.page === 'admin';
 
 function colours() {
   const css = getComputedStyle(document.documentElement);
@@ -137414,7 +137423,7 @@ export function Preview({
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/news"
   cat > "$APP_DIR/core-frontend/src/components/news/PublicFeed.tsx" << '__COREGSM_EOF__'
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
@@ -137752,8 +137761,8 @@ function Peek({ c, servers, children }: { c: Card; servers: Server[] | null | un
   const [at, setAt] = useState<{ left: number; top: number; up: boolean } | null>(null);
   const host = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | null>(null);
-  const stop = () => { if (timer.current != null) window.clearTimeout(timer.current); timer.current = null; };
-  useEffect(() => stop, []);
+  const stop = useCallback(() => { if (timer.current != null) window.clearTimeout(timer.current); timer.current = null; }, []);
+  useEffect(() => stop, [stop]);
   useEffect(() => {
     if (!at) return undefined;
     const close = () => setAt(null);
@@ -154540,6 +154549,9 @@ const en: Record<keyof typeof ru, string> = {
   'adm.ov.backupNow': 'Download a backup',
   'adm.ov.backupDone': 'Backup downloaded',
   'adm.nav.search': 'Find a section',
+  'adm.nav.site': 'To the site',
+  'adm.ov.backupMake': 'Make a copy',
+  'adm.ov.backupMade': 'The copy is made',
   'adm.badge.problems': 'Servers down: {k}',
   'adm.badge.pending': 'Awaiting approval: {k}',
   'adm.crumb.new': 'Create',
@@ -157483,6 +157495,9 @@ const errorsEn: Record<string, string> = {
   appeal_decided: 'The appeal is already decided',
   appeal_thread_full: 'There are too many messages in the conversation',
   incident_not_found: 'The outage was not found: the poll history for that time may be gone already',
+  disk_clean_failed: 'Could not free the space: {reason}',
+  game_preview_bad: 'Pick a server and a nickname and type the text',
+  game_no_token: 'The server has no plugin token',
   slug_format: 'Short name: latin letters, digits and dashes, 2 to 40 characters',
   slug_number: 'A short name cannot be made of digits only',
   slug_taken: 'This short name is already taken by another server',
@@ -160239,6 +160254,9 @@ const ru = {
   'adm.ov.backupNow': 'Скачать копию',
   'adm.ov.backupDone': 'Копия скачана',
   'adm.nav.search': 'Найти раздел',
+  'adm.nav.site': 'На сайт',
+  'adm.ov.backupMake': 'Сделать копию',
+  'adm.ov.backupMade': 'Копия создана',
   'adm.badge.problems': 'Недоступных серверов: {k}',
   'adm.badge.pending': 'Ждут одобрения: {k}',
   'adm.crumb.new': 'Создание',
@@ -163658,7 +163676,7 @@ import { api, type Binding, type CertInfo, type Server, type ServerInput, type S
 import { useAuth } from '../auth';
 import { t, useI18n } from '../i18n';
 import type { MaintenanceWindow } from '../maintenance';
-import { AdminPage as PageStack, Empty, ErrorLine, IconArrowUp, LoadError, IconClose, IconRefresh, IconServers, PageHead, toast, undoable, usePoll, navigate, fail } from '../ui';
+import { Logo, AdminPage as PageStack, Empty, ErrorLine, IconArrowUp, LoadError, IconClose, IconRefresh, IconServers, PageHead, toast, undoable, usePoll, navigate, fail } from '../ui';
 import { ADMIN_GROUPS, ADMIN_SECTIONS, OVERVIEW_SECTION, SECTION_PERM, START_SECTION, type AdminSection } from './adminNav';
 import { PINS_KEY, PINS_MAX, movePin, readIds, togglePin, writeIds } from './adminShortcuts';
 import AdminMobileNav, { type MobileNavGroup } from './AdminMobileNav';
@@ -163884,6 +163902,7 @@ export default function AdminPage({ sub, updateAvailable }: { sub: string; updat
         {ind && <span className="adm-ind" aria-hidden style={{ transform: `translate(${ind.x}px, ${ind.y}px)`, width: ind.w, height: ind.h }} />}
         {isAdmin ? (
           <>
+            <a href="/servers" className="adm-site"><Logo size={28} alt="" /><span className="adm-lbl">{t('adm.nav.site')}</span></a>
             <button type="button" className="adm-find max-md:hidden" onClick={() => window.dispatchEvent(new Event('coregsm:palette'))}>
               <span aria-hidden>⌕</span>
               <span className="min-w-0 flex-1 truncate text-left">{t('adm.nav.search')}</span>
@@ -163948,7 +163967,7 @@ export default function AdminPage({ sub, updateAvailable }: { sub: string; updat
           </div>
         )}
         {!home && isAdmin && current === 'servers' && <AdminStatusBar />}
-        {!home && current !== 'start' && current !== 'overview' && (
+        {!home && !!crumb && (
           <nav className="adm-crumbs" aria-label={t('adm.crumb.aria')}>
             <a href="/admin/overview">{t('nav.admin')}</a>
             <span aria-hidden>›</span>
@@ -164950,7 +164969,7 @@ import { api, type BackupInfo, type BotStatus, type CertInfo, type Server, type 
 import type { OverviewData } from '../components/servers/overviewLogic';
 import { t, useI18n, type TKey } from '../i18n';
 import { AdminPage, Button, PageHead, Section, SmoothArea, ago, fmtDateTime, toast, usePoll, fail } from '../ui';
-import { Icon, IconCheck } from '../icons';
+import { Icon } from '../icons';
 import { downloadFile } from './Backups';
 
 interface AuditRow { id: number; ts: number; actor: string; action: string; detail: string }
@@ -165006,22 +165025,8 @@ function usePreviousVisit(): number | null {
   return prev.current || null;
 }
 
-const REASON_HREF: Record<string, string> = {
-  flags: '/admin/health', down: '/admin/servers', bot: '/admin/settings/bot', cert: '/admin/system', backup: '/admin/settings/updates', pending: '/admin/users', update: '/admin/settings/updates',
-};
-
-const REASON_TEXT: Record<string, TKey> = {
-  flags: 'd2.ao.r.flags',
-  down: 'd2.ao.r.down',
-  bot: 'd2.ao.r.bot',
-  cert: 'd2.ao.r.cert',
-  backup: 'd2.ao.r.backup',
-  pending: 'd2.ao.r.pending',
-  update: 'd2.ao.r.update',
-};
-
-/** The ring of the panel's health: the number in the middle, the reasons under it */
-function HealthRing({ score, reasons }: { score: number; reasons: { id: string; cost: number; tone: string }[] }) {
+/** The ring of the panel's health: the number on the left, what needs attention on the right */
+function HealthRing({ score, children }: { score: number; children: ReactNode }) {
   useI18n();
   const R = 38;
   const C = 2 * Math.PI * R;
@@ -165033,21 +165038,9 @@ function HealthRing({ score, reasons }: { score: number; reasons: { id: string; 
         <circle cx="50" cy="50" r={R} className={`adm-ring-fg is-${tone}`} strokeDasharray={C} strokeDashoffset={C * (1 - score / 100)} transform="rotate(-90 50 50)" />
         <text x="50" y="56" textAnchor="middle" className="adm-ring-n">{score}</text>
       </svg>
-      <div className="min-w-0">
-        <p className="font-extrabold">{score >= 90 ? t('d2.ao.h.ok') : score >= 65 ? t('d2.ao.h.look') : t('d2.ao.h.act')}</p>
-        {reasons.length === 0 ? (
-          <p className="text-sm font-semibold text-mute">{t('d2.ao.h.allOk')}</p>
-        ) : (
-          <ul className="mt-1 flex flex-wrap gap-1.5">
-            {reasons.map((r) => (
-              <li key={r.id}>
-                {REASON_HREF[r.id]
-                  ? <a href={REASON_HREF[r.id]} className={`adm-reason is-${r.tone}`}>{REASON_TEXT[r.id] ? t(REASON_TEXT[r.id]) : r.id} <b>−{r.cost}</b><span className="adm-reason-go">{t('adm.ov.fix')} →</span></a>
-                  : <span className={`adm-reason is-${r.tone}`}>{REASON_TEXT[r.id] ? t(REASON_TEXT[r.id]) : r.id} <b>−{r.cost}</b></span>}
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="min-w-0 flex-1 basis-72">
+        <h2 className="mb-2 font-extrabold">{score >= 90 ? t('d2.ao.h.ok') : score >= 65 ? t('d2.ao.h.look') : t('d2.ao.h.act')}</h2>
+        {children}
       </div>
     </section>
   );
@@ -165101,7 +165094,7 @@ function auditTone(action: string): string {
 export default function AdminOverview() {
   useI18n();
   const [raw, setRaw] = useState<Raw | null>(null);
-  const [busy, setBusy] = useState<'poll' | 'backup' | null>(null);
+  const [busy, setBusy] = useState<'poll' | 'backup' | 'make' | null>(null);
   const { me } = useAuth();
   const [mine, setMine] = useState(false);
 
@@ -165181,6 +165174,18 @@ export default function AdminOverview() {
     setBusy(null);
   };
 
+  const makeBackup = async () => {
+    setBusy('make');
+    try {
+      await api('/backups/run', 'POST');
+      toast(t('adm.ov.backupMade'));
+      await load();
+    } catch (e) {
+      fail(e);
+    }
+    setBusy(null);
+  };
+
   return (
     <AdminPage head={<PageHead title={t('adm.ov.title')} subtitle={t('adm.ov.subtitle')} icon={<Icon size={22}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></Icon>} />}>
       {!raw ? (
@@ -165190,7 +165195,21 @@ export default function AdminOverview() {
         </div>
       ) : (
         <>
-          <HealthRing score={health.score} reasons={health.reasons} />
+          <HealthRing score={health.score}>
+            {attention.length === 0 ? (
+              <p className="text-sm font-semibold text-mute">{t('d2.ao.h.allOk')}</p>
+            ) : (
+              <ul className="space-y-2" aria-label={t('adm.ov.attn')}>
+                {attention.map((a) => (
+                  <li key={a.id} className={`adm-attn is-${a.tone}`}>
+                    <span className="adm-attn-dot" aria-hidden />
+                    <span className="min-w-0 flex-1 font-bold">{a.text}</span>
+                    <a href={a.href} className="btn btn-soft btn-sm">{t('adm.ov.fix')}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </HealthRing>
 
           <div className="adm-tiles">
             <Tile label={t('adm.ov.servers')} value={servers.length ? `${online} / ${servers.length}` : '–'} tone={servers.length === 0 ? undefined : down.length ? 'bad' : 'ok'} href="/admin/servers" />
@@ -165201,7 +165220,7 @@ export default function AdminOverview() {
               value={raw.backups ? (lastBackup ? ago(lastBackup) : t('adm.ov.noBackup')) : '–'}
               tone={raw.backups && !lastBackup ? 'bad' : raw.backups && Date.now() - lastBackup > WEEK ? 'warn' : undefined}
               href="/admin/settings/updates"
-              action={raw.backups && (!lastBackup || Date.now() - lastBackup > WEEK) ? <Button type="button" variant="soft" loading={busy === 'backup'} onClick={() => void backupNow()}>{t('adm.ov.backupNow')}</Button> : undefined}
+              action={raw.backups && (!lastBackup || Date.now() - lastBackup > WEEK) ? <Button type="button" variant="soft" loading={busy === 'make'} onClick={() => void makeBackup()}>{t('adm.ov.backupMake')}</Button> : undefined}
             />
           </div>
 
@@ -165233,28 +165252,6 @@ export default function AdminOverview() {
               <a href="/admin/journal" className="text-sm font-extrabold text-link hover:underline">{t('adm.ov.journal')}</a>
             </Section>
           )}
-
-          <Section title={t('adm.ov.attn')}>
-            {attention.length === 0 ? (
-              <div className="st-calm">
-                <IconCheck size={14} />
-                <div>
-                  <p className="font-extrabold">{t('adm.ov.allGood')}</p>
-                  <p className="text-sm font-semibold text-mute">{t('adm.ov.allGoodText')}</p>
-                </div>
-              </div>
-            ) : (
-              <ul className="space-y-2">
-                {attention.map((a) => (
-                  <li key={a.id} className={`adm-attn is-${a.tone}`}>
-                    <span className="adm-attn-dot" aria-hidden />
-                    <span className="min-w-0 flex-1 font-bold">{a.text}</span>
-                    <a href={a.href} className="btn btn-soft btn-sm">{t('adm.ov.fix')}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
 
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <Section title={t('adm.ov.chart')} description={raw.overview?.peak ? t('adm.ov.chartPeak', { k: raw.overview.peak.players }) : undefined}>
@@ -165568,27 +165565,26 @@ export function AdminServersTable({ servers, a }: { servers: Server[]; a: TableA
             </table>
           </div>
 
-          {/* a phone: a card per server */}
+          {/* a phone: a row per server, the actions in the menu */}
           <div className="adm-cards" data-hide-md={view === 'table' ? 'true' : undefined}>
             {rows.map((s) => (
-              <div key={s.id} className="tile adm-card flex flex-wrap items-center gap-x-3 gap-y-2 p-3.5" data-state={s.maintenance ? 'maint' : !s.online && s.hasStatus ? 'off' : isLag(s) ? 'lag' : 'on'} data-selected={sel.includes(s.id) ? 'true' : undefined}>
+              <div key={s.id} className="tile adm-card flex items-center gap-3 px-3 py-2.5" data-state={s.maintenance ? 'maint' : !s.online && s.hasStatus ? 'off' : isLag(s) ? 'lag' : 'on'} data-selected={sel.includes(s.id) ? 'true' : undefined}>
                 <input type="checkbox" className="srv-check" checked={sel.includes(s.id)} onChange={() => toggle(s.id)} aria-label={`${t('adm.tbl.select')}: ${s.name}`} />
-                <GameAvatar game={s.game} size={40} />
-                <div className="min-w-0 flex-1 basis-40">
-                  <a href={`/servers/${s.id}`} title={s.name} className="block wrap-break-word font-extrabold leading-tight">{s.name}</a>
-                  <div className="text-xs font-semibold text-mute [overflow-wrap:anywhere]">{gameLabel(s.game)} · <span className="font-mono">{s.host}:{s.port}</span></div>
-                </div>
-                <StatusPill online={s.online} known={s.hasStatus} lag={isLag(s)} maintenance={!!s.maintenance} />
-                {stateLine(s) && <div className="w-full text-xs font-semibold text-mute">{stateLine(s)}</div>}
-                <div className="flex w-full items-center gap-2 text-sm font-semibold text-mute">
-                  <span className="tabular-nums">{s.online ? <><b className="text-ink">{s.players}</b>/{s.maxPlayers}</> : '—'}</span>
-                  <span className="whitespace-nowrap">· {ago(s.updatedAt)}</span>
-                  <div className="ml-auto flex items-center gap-1">
-                    <button type="button" className="row-act" aria-label={`${t('adm.tbl.poll')}: ${s.name}`} onClick={() => a.onRefresh(s)} disabled={a.busyId === s.id}><IconRefresh spinning={a.busyId === s.id} /></button>
-                    <button type="button" className="btn btn-soft btn-sm" aria-label={`${t('adm.tbl.edit')}: ${s.name}`} onClick={() => a.onEdit(s)}><IconEdit /><span className="max-[400px]:sr-only">{t('adm.tbl.edit')}</span></button>
-                    <RowMenu label={`${t('adm.tbl.more')}: ${s.name}`} items={menuItems(s)} />
+                <GameAvatar game={s.game} size={36} />
+                <div className="min-w-0 flex-1">
+                  <a href={`/servers/${s.id}`} title={s.name} className="block truncate font-extrabold leading-tight">{s.name}</a>
+                  <div className="truncate text-xs font-semibold text-mute">
+                    <span className="tabular-nums">{s.online ? <><b className="text-ink">{s.players}</b>/{s.maxPlayers}</> : '—'}</span>
+                    {' · '}{stateLine(s) || gameLabel(s.game)}
                   </div>
                 </div>
+                <span className={`adm-card-dot ${s.maintenance ? 'is-maint' : !s.hasStatus ? '' : !s.online ? 'is-off' : isLag(s) ? 'is-lag' : 'is-on'}`} aria-hidden />
+                <span className="sr-only">{s.maintenance ? t('adm.tbl.d.maint') : s.online ? t('d2.srv.f.online') : t('d2.srv.f.offline')}</span>
+                <RowMenu label={`${t('adm.tbl.more')}: ${s.name}`} items={[
+                  { key: 'edit', label: t('adm.tbl.edit'), onSelect: () => a.onEdit(s) },
+                  { key: 'poll', label: t('adm.tbl.poll'), disabled: a.busyId === s.id, onSelect: () => a.onRefresh(s) },
+                  ...menuItems(s),
+                ]} />
               </div>
             ))}
           </div>
@@ -169823,7 +169819,7 @@ export function ColorField({ label, value, onChange, gameHex }: { label: string;
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages"
   cat > "$APP_DIR/core-frontend/src/pages/GameNewsInsights.tsx" << '__COREGSM_EOF__'
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import type { NewsServerInfo } from '../gameNews';
 import { t, useI18n } from '../i18n';
@@ -169898,9 +169894,9 @@ function Outages({ server }: { server: number }) {
   const [hours, setHours] = useState<(typeof PERIODS)[number]>(24);
   const [r, setR] = useState<OutagesReport | null>(null);
   const [shown, setShown] = useState(10);
-  const load = () => api<OutagesReport>(`/game-news/outages?server=${server}&hours=${hours}`).then(setR).catch(() => undefined);
+  const load = useCallback(() => api<OutagesReport>(`/game-news/outages?server=${server}&hours=${hours}`).then(setR).catch(() => undefined), [server, hours]);
   usePoll(load, 60_000);
-  useEffect(() => { setR(null); setShown(10); void load(); }, [server, hours]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setR(null); setShown(10); void load(); }, [load]);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -171030,9 +171026,9 @@ export function PlayerProfile({ nick, onClose, onFilter }: { nick: string; onClo
       api<{ items: ConnectionItem[] }>(`/game-news/connections?player=${q}&limit=300`).then((r) => r.items).catch(() => [] as ConnectionItem[]),
       api<{ bans: ModBan[]; log: ModEntry[] }>(`/game-news/moderation?player=${q}`).catch(() => ({ bans: [] as ModBan[], log: [] as ModEntry[] })),
       api<{ items: Link[] }>('/game-news/links').then((r) => r.items).catch(() => [] as Link[]),
-    ]).then(([conn, mod, links]) => {
+    ]).then(([visits, mod, links]) => {
       if (off) return;
-      setFacts(playerFacts(nick, conn, mod.log, mod.bans));
+      setFacts(playerFacts(nick, visits, mod.log, mod.bans));
       setLog(mod.log.filter((l) => l.nick.toLowerCase() === nick.toLowerCase()).slice(0, 5));
       setLink(links.find((l) => l.nick.toLowerCase() === nick.toLowerCase()) ?? null);
     });
@@ -178514,6 +178510,7 @@ import type { ReactNode } from 'react';
 import type { Perm } from '../api';
 import { t } from '../i18n';
 import { Icon } from '../icons';
+import { IconPlug } from '../components/GameNewsIcons';
 import { IconKey } from '../icons';
 import { IconBell, IconCards, IconWrench, IconDiscord, IconJournal, IconNews, IconHealth, IconServers, IconSettings, IconStart, IconSystem, IconTrophy, IconUsers } from '../ui';
 
@@ -178548,7 +178545,7 @@ const S = {
   servers: { id: 'servers', get label() { return t('adm.s.servers'); }, icon: IconServers, get desc() { return t('adm.d.servers'); }, keywords: 'игра адрес порт добавить сервер опрос' },
   discord: { id: 'discord', get label() { return t('adm.s.discord'); }, icon: IconDiscord, get desc() { return t('adm.d.discord'); }, keywords: 'привязка канал бот сообщение embed' },
   news: { id: 'news', get label() { return t('adm.s.news'); }, icon: IconNews, get desc() { return t('adm.d.news'); }, keywords: 'новость объявление публикация вайп шаблон запланировать' },
-  gamenews: { id: 'gamenews', get label() { return t('adm.s.gamenews'); }, icon: IconNews, get desc() { return t('adm.d.gamenews'); }, keywords: 'игровые новости сообщение чат игра сервер плагин цвет превью объявление в игре v rising bepinex' },
+  gamenews: { id: 'gamenews', get label() { return t('adm.s.gamenews'); }, icon: () => <IconPlug size={22} />, get desc() { return t('adm.d.gamenews'); }, keywords: 'игровые новости сообщение чат игра сервер плагин цвет превью объявление в игре v rising bepinex' },
   alerts: { id: 'alerts', get label() { return t('adm.s.alerts'); }, icon: IconBell, get desc() { return t('adm.d.alerts'); }, keywords: 'упал недоступен уведомление падение упоминание here everyone' },
   maintenance: { id: 'maintenance', get label() { return t('adm.s.maintenance'); }, icon: IconWrench, get desc() { return t('adm.d.maintenance'); }, keywords: 'тех работы обслуживание окно перезагрузка обновление простой плановые расписание' },
   health: { id: 'health', get label() { return t('adm.s.health'); }, icon: IconHealth, get desc() { return t('adm.d.health'); }, keywords: 'здоровье графики опрос диск память база очередь бот нагрузка порог мониторинг health' },
@@ -187680,6 +187677,35 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
   .hero3 .h3-chart [class*='h-[130px]'] { height: 60px; }
   .hero3 .h3-foot { display: none; }
 }
+
+/* ================= the admin area: the content comes first ================= */
+.adm-site { display: none; }
+@media (min-width: 1100px) {
+  /* one column of navigation: the strip of icons is gone, the way back to the site sits on top of the menu */
+  :root[data-ember='1'][data-page='admin'] { --emb-rail: 0px; }
+  :root[data-ember='1'][data-page='admin'] header.hdr.hdr { position: static; width: 0; height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+  :root[data-ember='1'][data-page='admin'] header.hdr > a, :root[data-ember='1'][data-page='admin'] .hdr .seg.hdr-nav { display: none; }
+  :root[data-ember='1'][data-page='admin'] .adm-site { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; margin-bottom: 6px; border-radius: 12px; font-weight: 800; color: rgb(var(--mute)); }
+  :root[data-ember='1'][data-page='admin'] .adm-site:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
+  :root[data-ember='1'][data-page='admin'] nav.adm-nav.adm-rail .adm-site .adm-lbl { display: none; }
+  :root[data-ember='1'][data-page='admin'] .app-wrap { padding-top: 70px; }
+}
+:root[data-page='admin'] .app-wrap h1.text-2xl { font-size: 1.5rem; }
+:root[data-page='admin'] .app-wrap .ph-ico { width: 36px; height: 36px; }
+html[data-page='admin'] .map-bg { opacity: .35; }
+
+/* the health of the panel: ring and the list beside it */
+.adm-health { flex-wrap: wrap; align-items: flex-start; padding: 18px 20px; }
+
+/* the table of servers: a stripe only where something is wrong */
+.adm-table tbody tr[data-state='on'] td:first-child, :root[data-ember='1'] .adm-table tbody tr[data-state='on'] td:first-child { box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+.adm-table tbody tr[data-state]:hover td { filter: brightness(1.12); }
+.adm-card, .adm-card[data-state='on'] { box-shadow: var(--shadow-1); }
+.adm-card-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--mute)); }
+.adm-card-dot.is-on { background: rgb(var(--ok)); }
+.adm-card-dot.is-off { background: rgb(var(--bad)); }
+.adm-card-dot.is-lag { background: rgb(var(--warn)); }
+.adm-card-dot.is-maint { background: rgb(var(--link)); }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/ui.tsx" << '__COREGSM_EOF__'
@@ -188514,7 +188540,8 @@ export function PageHead({ title, subtitle, icon, hint, help, children }: { titl
   const hintKey = `coregsm_hint_${title}`;
   // a page's hint is shown on the first visit only; later visits start with it folded (the «i» button brings it back)
   const seenKey = `coregsm_hintseen_${title}`;
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hintKey) === '1' || localStorage.getItem(seenKey) === '1'; } catch { return false; } });
+  // in the admin area it starts folded: the content comes first, the «i» button opens it
+  const [hidden, setHidden] = useState(() => { try { return window.location.pathname.startsWith('/admin') || localStorage.getItem(hintKey) === '1' || localStorage.getItem(seenKey) === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem(seenKey, '1'); } catch { /* not remembered */ } }, [seenKey]);
   const setHint = (off: boolean) => { setHidden(off); try { if (off) localStorage.setItem(hintKey, '1'); else localStorage.removeItem(hintKey); } catch { /* not remembered */ } };
   const hasHint = !!(hint || help);

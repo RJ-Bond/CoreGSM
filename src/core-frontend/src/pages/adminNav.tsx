@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Perm } from '../api';
 import { t } from '../i18n';
 import { Icon } from '../icons';
+import { IconPlug } from '../components/GameNewsIcons';
 import { IconKey } from '../icons';
 import { IconBell, IconCards, IconWrench, IconDiscord, IconJournal, IconNews, IconHealth, IconServers, IconSettings, IconStart, IconSystem, IconTrophy, IconUsers } from '../ui';
 
@@ -36,7 +37,7 @@ const S = {
   servers: { id: 'servers', get label() { return t('adm.s.servers'); }, icon: IconServers, get desc() { return t('adm.d.servers'); }, keywords: 'игра адрес порт добавить сервер опрос' },
   discord: { id: 'discord', get label() { return t('adm.s.discord'); }, icon: IconDiscord, get desc() { return t('adm.d.discord'); }, keywords: 'привязка канал бот сообщение embed' },
   news: { id: 'news', get label() { return t('adm.s.news'); }, icon: IconNews, get desc() { return t('adm.d.news'); }, keywords: 'новость объявление публикация вайп шаблон запланировать' },
-  gamenews: { id: 'gamenews', get label() { return t('adm.s.gamenews'); }, icon: IconNews, get desc() { return t('adm.d.gamenews'); }, keywords: 'игровые новости сообщение чат игра сервер плагин цвет превью объявление в игре v rising bepinex' },
+  gamenews: { id: 'gamenews', get label() { return t('adm.s.gamenews'); }, icon: () => <IconPlug size={22} />, get desc() { return t('adm.d.gamenews'); }, keywords: 'игровые новости сообщение чат игра сервер плагин цвет превью объявление в игре v rising bepinex' },
   alerts: { id: 'alerts', get label() { return t('adm.s.alerts'); }, icon: IconBell, get desc() { return t('adm.d.alerts'); }, keywords: 'упал недоступен уведомление падение упоминание here everyone' },
   maintenance: { id: 'maintenance', get label() { return t('adm.s.maintenance'); }, icon: IconWrench, get desc() { return t('adm.d.maintenance'); }, keywords: 'тех работы обслуживание окно перезагрузка обновление простой плановые расписание' },
   health: { id: 'health', get label() { return t('adm.s.health'); }, icon: IconHealth, get desc() { return t('adm.d.health'); }, keywords: 'здоровье графики опрос диск память база очередь бот нагрузка порог мониторинг health' },

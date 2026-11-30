@@ -72,9 +72,14 @@ export function useAutosave<V>({ value, saved, validate, save, delay = 900, enab
     }
   }, []);
 
-  // the server value changed (a reload): take it as the new baseline unless the user has an unsaved edit
+  // the server value changed (a reload): take it as the new baseline unless the user has an unsaved edit. A form that
+  // already holds what the server has (the answer arrived and filled the fields in the same render) is not edited either
   useEffect(() => {
-    if (!equal(saved, baseline.current) && equal(latest.current, baseline.current)) baseline.current = saved;
+    if (equal(saved, baseline.current)) return;
+    const filled = equal(latest.current, saved);
+    if (!filled && !equal(latest.current, baseline.current)) return;
+    baseline.current = saved;
+    if (filled) setStatus((s) => (s === 'dirty' || s === 'invalid' ? 'idle' : s));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
 
