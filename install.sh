@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="e336c7df905a"
+COREGSM_BUILD="40a4ab4c0e7f"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.8"
+COREGSM_VERSION="1.3.9"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -124504,6 +124504,7 @@ import ServersPage from './pages/Servers';
 import { applyServerPrefs, t, useI18n, type TKey } from './i18n';
 import { lastPathOf, rememberPath } from './ui/lastPath';
 import { lazyPage, PageFrame } from './lazyPage';
+import { NewsOffer } from './components/NewsOffer';
 import { OfflineBar } from './components/OfflineBar';
 import { MotionToggle } from './components/MotionToggle';
 import { AuthCard, AuthShell, IconNews, IconServers, IconSettings, Logo, ThemeToggle, Toaster, Wordmark, applyDefaultTheme, setThemeScope, navigate, parseRoute, toast, useRoute } from './ui';
@@ -124515,6 +124516,7 @@ const ProfilePage = lazyPage(() => import('./pages/Profile'));
 const PublicProfilePage = lazyPage(() => import('./pages/PublicProfile'));
 const StatusPage = lazyPage(() => import('./pages/Status'));
 const AboutPage = lazyPage(() => import('./pages/About'));
+const UpdatesPage = lazyPage(() => import('./pages/Updates'));
 const UiKitPage = lazyPage(() => import('./pages/UiKit'));
 const CommunityPage = lazyPage(() => import('./pages/Community'));
 const PlayerPage = lazyPage(() => import('./pages/Player'));
@@ -124709,7 +124711,7 @@ export default function App() {
         toast(t('app.sessionEnded'), 'info');
         setBoot((p) => ({ ...p, me: null }));
         const { page } = parseRoute();
-        const publicRoute = accessRef.current.publicPanel && (page === '' || page === 'servers' || page === 'news' || page === 'status' || page === 'community' || page === 'bans' || page === 'about' || page === 'player' || page === 'u');
+        const publicRoute = accessRef.current.publicPanel && (page === '' || page === 'servers' || page === 'news' || page === 'status' || page === 'community' || page === 'bans' || page === 'about' || page === 'whatsnew' || page === 'player' || page === 'u');
         if (!publicRoute) navigate('/login');
         void load();
       }, 300);
@@ -124771,8 +124773,8 @@ export default function App() {
   const showAuth = !me && rawPage !== 'u' && (!access.publicPanel || rawPage === 'login' || rawPage === 'auth' || rawPage === 'register');
   shellOk.current = boot.ready && !authing && !boot.offline && !boot.needsSetup && !showAuth;
   // a first segment nobody knows (typo, old link) gets the 404 page; known-but-unavailable routes keep falling back to the list
-  const notFound = rawPage !== '' && !['login', 'register', 'auth', 'profile', 'u', '_ui', 'forgot', 'reset', 'verify', 'player', 'about'].includes(rawPage) && !PAGES.some((p) => p.id === rawPage);
-  const page = notFound ? '404' : rawPage === 'u' ? 'u' : rawPage === 'about' ? 'about' : rawPage === 'player' && sub ? 'player' : rawPage === 'profile' && me ? 'profile' : rawPage === '_ui' && isAdmin ? '_ui' : visible.some((p) => p.id === rawPage) ? rawPage : 'servers';
+  const notFound = rawPage !== '' && !['login', 'register', 'auth', 'profile', 'u', '_ui', 'forgot', 'reset', 'verify', 'player', 'about', 'whatsnew'].includes(rawPage) && !PAGES.some((p) => p.id === rawPage);
+  const page = notFound ? '404' : rawPage === 'u' ? 'u' : rawPage === 'about' ? 'about' : rawPage === 'whatsnew' ? 'whatsnew' : rawPage === 'player' && sub ? 'player' : rawPage === 'profile' && me ? 'profile' : rawPage === '_ui' && isAdmin ? '_ui' : visible.some((p) => p.id === rawPage) ? rawPage : 'servers';
   const adminSection = sub.split('/')[0];
   let publicName = '';
   if (page === 'u' || page === 'player') {
@@ -124788,6 +124790,8 @@ export default function App() {
         ? t('title.notfound')
         : page === 'about'
         ? t('foot.about')
+        : page === 'whatsnew'
+        ? t('new.title')
         : page === 'u' || page === 'player'
         ? publicName
         : page === 'profile'
@@ -124964,6 +124968,7 @@ export default function App() {
             {page === 'community' && <CommunityPage />}
             {page === 'bans' && <BansPage />}
             {page === 'about' && <AboutPage brand={access.brand.name} />}
+            {page === 'whatsnew' && <UpdatesPage />}
             {page === 'player' && <PlayerPage name={publicName} />}
             {page === 'admin' && <AdminPage sub={sub} updateAvailable={updateAvailable} />}
             {page === 'profile' && <ProfilePage />}
@@ -124981,6 +124986,9 @@ export default function App() {
           {isAdmin && <WhatsNew />}
           {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} isStaff={isStaff} isAdmin={!!isAdmin} />}
         </Suspense>
+
+        {/* administrators read the full notes of an update instead (WhatsNew) */}
+        {!isAdmin && page !== 'whatsnew' && <NewsOffer />}
 
         <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} links={page !== 'admin'} />
 
@@ -130701,6 +130709,29 @@ export function NewsEditor({ value, onChange, templates = true, label, vars = VA
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components"
+  cat > "$APP_DIR/core-frontend/src/components/NewsOffer.tsx" << '__COREGSM_EOF__'
+import { useState } from 'react';
+import { t, useI18n } from '../i18n';
+import { hasUnseenNews, markNewsSeen } from '../playerNews';
+
+/** after an update: one small card that leads to «Что нового»; it goes away with the cross or with the visit of that page */
+export function NewsOffer() {
+  useI18n();
+  const [show, setShow] = useState(hasUnseenNews);
+  if (!show) return null;
+  const done = () => { markNewsSeen(); setShow(false); };
+  return (
+    <aside aria-label={t('new.title')} className="pop panel panel-raised fixed bottom-24 right-4 z-60 flex w-[min(22rem,calc(100vw-2rem))] items-center gap-3 p-3 md:bottom-4 md:left-4 md:right-auto">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-black">{t('new.offer')}</div>
+        <a className="text-sm font-extrabold text-link underline" href="/whatsnew" onClick={done}>{t('new.offerShow')}</a>
+      </div>
+      <button type="button" className="btn-icon-ghost btn-icon-sm" aria-label={t('wn.dismiss')} title={t('wn.dismiss')} onClick={done}>×</button>
+    </aside>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/components"
   cat > "$APP_DIR/core-frontend/src/components/NickPic.tsx" << '__COREGSM_EOF__'
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNickAvatar } from '../nickAvatars';
@@ -132323,6 +132354,7 @@ export function AppFooter({ brand, version, links = false }: { brand: string; ve
           <a href="/status">{t('nav.status')}</a>
           <a href="/bans">{t('nav.bans')}</a>
           <a href="/community">{t('nav.community')}</a>
+          <a href="/whatsnew">{t('new.title')}</a>
           <a href="/about">{t('foot.about')}</a>
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
         </nav>
@@ -152378,7 +152410,7 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'srv.down.k': 'No answer',
   'srv.down.last': 'Last check: {ago}',
   'srv.new.fresh': 'new',
-  'srv.new.title': "What's new",
+  'srv.new.title': 'News and works',
   'srv.new.openLink': 'Open link →',
   'srv.new.allNews': 'All news →',
   'srv.new.news': 'News',
@@ -156992,6 +157024,29 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'nw.change.to': "now",
   'nw.strip.hide': "Hide until the next pinned one",
   'nw.emptyRubric.named': "Nothing in «{rubric}» yet",
+  // ---- «what is new» for players ----
+  'new.title': 'What is new',
+  'new.sub': 'What has changed on the site lately',
+  'new.offer': 'The site has been updated',
+  'new.offerShow': 'See what is new',
+  'new.open': 'Have a look',
+  'new.openAria': 'Have a look: {name}',
+  'new.i.home': 'A new main page',
+  'new.i.homeText': 'The summary fits one strip, the busiest server gets a large card, and the empty and silent servers stay out of the way.',
+  'new.i.server': 'The server page',
+  'new.i.serverText': 'A «Connect» button at the top, sections in tabs, the usual peak hour and the next wipe.',
+  'new.i.news': 'News that read well',
+  'new.i.newsText': 'The freshest item is large, the date sits on the cover, and every item has a page made for reading.',
+  'new.i.week': 'The week of a player',
+  'new.i.weekText': 'On the page of a player: the hours of 7 days against the week before, the days played and new achievements. Open your player from «Community».',
+  'new.i.bans': 'Ban appeals',
+  'new.i.bansText': 'A moderator can ask a question and you answer in the same appeal (sign-in needed). A day before a ban ends you get a message if your game profile is linked to the account.',
+  'new.i.incident': 'Outage history',
+  'new.i.incidentText': 'Every outage on the «Status» page has its own link: what happened and when.',
+  'new.i.look': 'A new look and background',
+  'new.i.lookText': 'One design for everyone with a map of the land behind it. The accent colour and the background are set in the profile.',
+  'new.i.speed': 'Opens faster',
+  'new.i.speedText': 'The site downloads less it does not need, which shows most on a phone.',
 };
 
 export default en;
@@ -161138,7 +161193,7 @@ const ru = {
   'srv.down.k': 'Не отвечает',
   'srv.down.last': 'Последний опрос: {ago}',
   'srv.new.fresh': 'новое',
-  'srv.new.title': 'Что нового',
+  'srv.new.title': 'Новости и работы',
   'srv.new.openLink': 'Открыть ссылку →',
   'srv.new.allNews': 'Все новости →',
   'srv.new.news': 'Новости',
@@ -162713,6 +162768,29 @@ const ru = {
   'nw.change.to': "стало",
   'nw.strip.hide': "Скрыть до следующей закреплённой",
   'nw.emptyRubric.named': "В рубрике «{rubric}» пока пусто",
+  // ---- «what is new» for players ----
+  'new.title': 'Что нового',
+  'new.sub': 'Что изменилось на сайте в последнее время',
+  'new.offer': 'Сайт обновился',
+  'new.offerShow': 'Посмотреть, что нового',
+  'new.open': 'Посмотреть',
+  'new.openAria': 'Посмотреть: {name}',
+  'new.i.home': 'Новая главная',
+  'new.i.homeText': 'Сводка в одну полосу, крупная карточка самого загруженного сервера, а пустые и молчащие серверы не мешают остальным.',
+  'new.i.server': 'Страница сервера',
+  'new.i.serverText': 'Кнопка «Подключиться» в шапке, разделы по вкладкам, обычный час пик и ближайший вайп.',
+  'new.i.news': 'Новости читать приятнее',
+  'new.i.newsText': 'Свежая новость крупно, дата на обложке и отдельная страница для чтения с удобным текстом.',
+  'new.i.week': 'Неделя игрока',
+  'new.i.weekText': 'На странице игрока: часы за 7 дней в сравнении с прошлой неделей, дни с игрой и новые достижения. Откройте своего игрока в «Сообществе».',
+  'new.i.bans': 'Заявки на разбан',
+  'new.i.bansText': 'Модератор может задать вопрос, а вы — ответить на него в той же заявке (нужен вход). За сутки до конца бана придёт сообщение, если игровой профиль привязан к аккаунту.',
+  'new.i.incident': 'История сбоев',
+  'new.i.incidentText': 'Каждый сбой на странице «Статус» открывается по своей ссылке: что и когда происходило.',
+  'new.i.look': 'Новое оформление и фон',
+  'new.i.lookText': 'Одно оформление для всех, карта местности на фоне. Цвет акцента и фон настраиваются в профиле.',
+  'new.i.speed': 'Быстрее открывается',
+  'new.i.speedText': 'Сайт загружает меньше лишнего: особенно заметно на телефоне.',
 };
 
 export default ru;
@@ -177857,6 +177935,50 @@ export default function UiKitPage() {
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages"
+  cat > "$APP_DIR/core-frontend/src/pages/Updates.tsx" << '__COREGSM_EOF__'
+import { useEffect, type ComponentType } from 'react';
+import { IconBan, IconBolt, IconNews, IconPalette, IconServers, IconTrend, IconTrophy, IconStart, type IconProps } from '../icons';
+import { t, useI18n, type TKey } from '../i18n';
+import { PLAYER_NEWS, markNewsSeen } from '../playerNews';
+import { PageHead, fmtDate } from '../ui';
+
+const ICONS: Record<string, ComponentType<IconProps>> = {
+  home: IconServers, server: IconStart, news: IconNews, week: IconTrophy, bans: IconBan, incident: IconTrend, look: IconPalette, speed: IconBolt,
+};
+
+/** «Что нового»: the last changes a player notices, with a way to look at each (public; the list is playerNews.ts) */
+export default function UpdatesPage() {
+  useI18n();
+  useEffect(() => { markNewsSeen(); }, []);
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHead icon={<IconBolt />} title={t('new.title')} subtitle={t('new.sub')} />
+      {PLAYER_NEWS.map((batch) => (
+        <section key={batch.date} className="panel p-5 sm:p-6" aria-labelledby={`new-${batch.date}`}>
+          <h2 id={`new-${batch.date}`} className="t-section">{fmtDate(Date.parse(`${batch.date}T12:00:00`))}</h2>
+          <ul className="mt-1 divide-y divide-line">
+            {batch.items.map((item) => {
+              const Icon = ICONS[item.id] ?? IconBolt;
+              const title = t(`new.i.${item.id}` as TKey);
+              return (
+                <li key={item.id} className="flex items-start gap-3.5 py-4 last:pb-0">
+                  <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-soft text-link"><Icon size={22} /></span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="t-card">{title}</h3>
+                    <p className="mt-0.5 font-semibold text-mute">{t(`new.i.${item.id}Text` as TKey)}</p>
+                    {item.href && <a className="mt-1.5 inline-flex min-h-8 items-center text-sm font-extrabold text-link underline" href={item.href} aria-label={t('new.openAria', { name: title })}>{t('new.open')}</a>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src/pages"
   cat > "$APP_DIR/core-frontend/src/pages/VerifyEmail.tsx" << '__COREGSM_EOF__'
 import { useEffect, useState } from 'react';
 import AuthFlow from '../components/AuthFlow';
@@ -180522,6 +180644,60 @@ export function OptionsCard({ info, onChange }: { info: UpdateInfo; onChange: (i
       <ErrorLine text={error} />
     </Section>
   );
+}
+__COREGSM_EOF__
+  mkdir -p "$APP_DIR/core-frontend/src"
+  cat > "$APP_DIR/core-frontend/src/playerNews.ts" << '__COREGSM_EOF__'
+/**
+ * «Что нового» for players: a short list of what a visitor notices after an update of the panel. It is written by hand and
+ * holds only that; the full list of changes is CHANGELOG.md, and administrators read it after an update (WhatsNew).
+ *
+ * A release with something players will notice adds a batch at the top (the date of the release as its id) with texts
+ * `new.i.<id>` and `new.i.<id>Text` in locales/ru.ts and en.ts. Whoever has been here before is then told once.
+ */
+export interface PlayerNewsItem { id: string; href?: string }
+export interface PlayerNewsBatch { date: string; items: PlayerNewsItem[] }
+
+export const PLAYER_NEWS: PlayerNewsBatch[] = [
+  {
+    date: '2026-11-30',
+    items: [
+      { id: 'home', href: '/servers' },
+      { id: 'server', href: '/servers' },
+      { id: 'news', href: '/news' },
+      { id: 'week', href: '/community' },
+      { id: 'bans', href: '/bans' },
+      { id: 'incident', href: '/status' },
+      { id: 'look' },
+      { id: 'speed' },
+    ],
+  },
+];
+
+export const SEEN_KEY = 'coregsm_news_seen';
+const latest = PLAYER_NEWS[0]!.date;
+
+// read when the module loads, before the panel writes anything of its own: has this browser been here before?
+// (every earlier version kept the theme of the community; a signed-in one also keeps the mark of the session)
+const returning = (() => {
+  try { return localStorage.getItem('coregsm_theme_default') !== null || localStorage.getItem('coregsm_signed') === '1'; } catch { return false; }
+})();
+
+/** is there something this visitor has not been told about? A first visit only remembers where it started. */
+export function hasUnseenNews(): boolean {
+  try {
+    const seen = localStorage.getItem(SEEN_KEY);
+    if (seen === latest) return false;
+    if (seen === null && !returning) { localStorage.setItem(SEEN_KEY, latest); return false; }
+    return true;
+  } catch {
+    // no storage: the offer would come back on every visit
+    return false;
+  }
+}
+
+export function markNewsSeen(): void {
+  try { localStorage.setItem(SEEN_KEY, latest); } catch { /* private mode */ }
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
@@ -186606,7 +186782,7 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-sort:hover { color: rgb(var(--ink)); }
 
 /* what's new: unread dot, thumbnail, category bar */
-.srv-new-badge { margin-right: auto; margin-left: 8px; padding: 0 8px; border-radius: var(--r-pill); background: rgb(var(--brand)); color: #fff; font-size: var(--fs-2xs); font-weight: 800; line-height: 18px; }
+.srv-new-badge { flex: none; white-space: nowrap; margin-right: auto; margin-left: 8px; padding: 0 8px; border-radius: var(--r-pill); background: rgb(var(--brand)); color: #fff; font-size: var(--fs-2xs); font-weight: 800; line-height: 18px; }
 .srv-new-news { position: relative; border-left: 4px solid var(--cat, transparent); }
 .srv-new-thumb { width: 100%; max-height: 120px; object-fit: cover; border-radius: var(--r-md); margin-bottom: 4px; }
 

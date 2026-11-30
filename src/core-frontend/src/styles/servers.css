@@ -369,7 +369,7 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-sort:hover { color: rgb(var(--ink)); }
 
 /* what's new: unread dot, thumbnail, category bar */
-.srv-new-badge { margin-right: auto; margin-left: 8px; padding: 0 8px; border-radius: var(--r-pill); background: rgb(var(--brand)); color: #fff; font-size: var(--fs-2xs); font-weight: 800; line-height: 18px; }
+.srv-new-badge { flex: none; white-space: nowrap; margin-right: auto; margin-left: 8px; padding: 0 8px; border-radius: var(--r-pill); background: rgb(var(--brand)); color: #fff; font-size: var(--fs-2xs); font-weight: 800; line-height: 18px; }
 .srv-new-news { position: relative; border-left: 4px solid var(--cat, transparent); }
 .srv-new-thumb { width: 100%; max-height: 120px; object-fit: cover; border-radius: var(--r-md); margin-bottom: 4px; }
 

@@ -17,6 +17,7 @@ import ServersPage from './pages/Servers';
 import { applyServerPrefs, t, useI18n, type TKey } from './i18n';
 import { lastPathOf, rememberPath } from './ui/lastPath';
 import { lazyPage, PageFrame } from './lazyPage';
+import { NewsOffer } from './components/NewsOffer';
 import { OfflineBar } from './components/OfflineBar';
 import { MotionToggle } from './components/MotionToggle';
 import { AuthCard, AuthShell, IconNews, IconServers, IconSettings, Logo, ThemeToggle, Toaster, Wordmark, applyDefaultTheme, setThemeScope, navigate, parseRoute, toast, useRoute } from './ui';
@@ -28,6 +29,7 @@ const ProfilePage = lazyPage(() => import('./pages/Profile'));
 const PublicProfilePage = lazyPage(() => import('./pages/PublicProfile'));
 const StatusPage = lazyPage(() => import('./pages/Status'));
 const AboutPage = lazyPage(() => import('./pages/About'));
+const UpdatesPage = lazyPage(() => import('./pages/Updates'));
 const UiKitPage = lazyPage(() => import('./pages/UiKit'));
 const CommunityPage = lazyPage(() => import('./pages/Community'));
 const PlayerPage = lazyPage(() => import('./pages/Player'));
@@ -222,7 +224,7 @@ export default function App() {
         toast(t('app.sessionEnded'), 'info');
         setBoot((p) => ({ ...p, me: null }));
         const { page } = parseRoute();
-        const publicRoute = accessRef.current.publicPanel && (page === '' || page === 'servers' || page === 'news' || page === 'status' || page === 'community' || page === 'bans' || page === 'about' || page === 'player' || page === 'u');
+        const publicRoute = accessRef.current.publicPanel && (page === '' || page === 'servers' || page === 'news' || page === 'status' || page === 'community' || page === 'bans' || page === 'about' || page === 'whatsnew' || page === 'player' || page === 'u');
         if (!publicRoute) navigate('/login');
         void load();
       }, 300);
@@ -284,8 +286,8 @@ export default function App() {
   const showAuth = !me && rawPage !== 'u' && (!access.publicPanel || rawPage === 'login' || rawPage === 'auth' || rawPage === 'register');
   shellOk.current = boot.ready && !authing && !boot.offline && !boot.needsSetup && !showAuth;
   // a first segment nobody knows (typo, old link) gets the 404 page; known-but-unavailable routes keep falling back to the list
-  const notFound = rawPage !== '' && !['login', 'register', 'auth', 'profile', 'u', '_ui', 'forgot', 'reset', 'verify', 'player', 'about'].includes(rawPage) && !PAGES.some((p) => p.id === rawPage);
-  const page = notFound ? '404' : rawPage === 'u' ? 'u' : rawPage === 'about' ? 'about' : rawPage === 'player' && sub ? 'player' : rawPage === 'profile' && me ? 'profile' : rawPage === '_ui' && isAdmin ? '_ui' : visible.some((p) => p.id === rawPage) ? rawPage : 'servers';
+  const notFound = rawPage !== '' && !['login', 'register', 'auth', 'profile', 'u', '_ui', 'forgot', 'reset', 'verify', 'player', 'about', 'whatsnew'].includes(rawPage) && !PAGES.some((p) => p.id === rawPage);
+  const page = notFound ? '404' : rawPage === 'u' ? 'u' : rawPage === 'about' ? 'about' : rawPage === 'whatsnew' ? 'whatsnew' : rawPage === 'player' && sub ? 'player' : rawPage === 'profile' && me ? 'profile' : rawPage === '_ui' && isAdmin ? '_ui' : visible.some((p) => p.id === rawPage) ? rawPage : 'servers';
   const adminSection = sub.split('/')[0];
   let publicName = '';
   if (page === 'u' || page === 'player') {
@@ -301,6 +303,8 @@ export default function App() {
         ? t('title.notfound')
         : page === 'about'
         ? t('foot.about')
+        : page === 'whatsnew'
+        ? t('new.title')
         : page === 'u' || page === 'player'
         ? publicName
         : page === 'profile'
@@ -477,6 +481,7 @@ export default function App() {
             {page === 'community' && <CommunityPage />}
             {page === 'bans' && <BansPage />}
             {page === 'about' && <AboutPage brand={access.brand.name} />}
+            {page === 'whatsnew' && <UpdatesPage />}
             {page === 'player' && <PlayerPage name={publicName} />}
             {page === 'admin' && <AdminPage sub={sub} updateAvailable={updateAvailable} />}
             {page === 'profile' && <ProfilePage />}
@@ -494,6 +499,9 @@ export default function App() {
           {isAdmin && <WhatsNew />}
           {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} isStaff={isStaff} isAdmin={!!isAdmin} />}
         </Suspense>
+
+        {/* administrators read the full notes of an update instead (WhatsNew) */}
+        {!isAdmin && page !== 'whatsnew' && <NewsOffer />}
 
         <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} links={page !== 'admin'} />
 

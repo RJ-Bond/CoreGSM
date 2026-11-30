@@ -340,6 +340,22 @@ await scenario('18 phone: the admin area moves between its sections and opens th
   await c.close();
 });
 
+await scenario('19 phone: a visitor who has been here is told once what is new', async () => {
+  const { c, errors } = await phoneContext();
+  await c.addInitScript(() => { try { if (!localStorage.getItem('coregsm_theme_default')) localStorage.setItem('coregsm_theme_default', 'dark'); } catch { /* ignore */ } });
+  const pp = await c.newPage();
+  await pp.goto(panel + '/servers', { waitUntil: 'networkidle' });
+  await pp.getByRole('link', { name: 'Посмотреть, что нового' }).tap();
+  await pp.waitForURL((u) => u.pathname === '/whatsnew', { timeout: 10000 });
+  await pp.getByRole('heading', { name: 'Новая главная' }).waitFor({ timeout: 10000 });
+  await looksWhole(pp, '/whatsnew');
+  await pp.goto(panel + '/servers', { waitUntil: 'networkidle' });
+  await pp.waitForTimeout(500);
+  check((await pp.getByRole('link', { name: 'Посмотреть, что нового' }).count()) === 0, 'the offer came back after the page was read');
+  check(!errors.length, 'script error: ' + errors[0]);
+  await c.close();
+});
+
 await scenario('13 the public and admin pages open without script errors', async () => {
   pageErrors.length = 0;
   for (const p of ['/servers', '/status', '/community', '/bans', '/news', '/news/' + state.newsId, '/admin', '/admin/servers', '/admin/news', '/profile']) {

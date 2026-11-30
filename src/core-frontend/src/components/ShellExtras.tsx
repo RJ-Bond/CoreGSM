@@ -108,6 +108,7 @@ export function AppFooter({ brand, version, links = false }: { brand: string; ve
           <a href="/status">{t('nav.status')}</a>
           <a href="/bans">{t('nav.bans')}</a>
           <a href="/community">{t('nav.community')}</a>
+          <a href="/whatsnew">{t('new.title')}</a>
           <a href="/about">{t('foot.about')}</a>
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
         </nav>
