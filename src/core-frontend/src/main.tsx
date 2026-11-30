@@ -6,8 +6,8 @@ import ReactDOM from 'react-dom/client';
 // classic look pays for a few kilobytes of CSS and the Ember look gets its typeface with the first paint instead of swapping to it a second later
 import '@fontsource-variable/manrope/wght.css';
 import '@fontsource-variable/golos-text/wght.css';
-// the serif of the news headlines (Cyrillic)
-import '@fontsource-variable/literata/wght.css';
+// the wide face of the news headlines (Cyrillic)
+import '@fontsource-variable/unbounded/wght.css';
 // the monospace of addresses and codes (Latin and Cyrillic)
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './index.css';

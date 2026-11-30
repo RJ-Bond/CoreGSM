@@ -727,14 +727,15 @@ html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-
 html[data-motion='reduce'] :is(.nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim) { animation: none; }
 html[data-motion='reduce'] .nw-react-plus1 { display: none; }
 
-/* ================= the news: headlines in a serif, a calmer card, a page made for reading ================= */
-.nw-page { --nw-head: 'Literata Variable', Literata, Georgia, 'Times New Roman', serif; --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
-:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; letter-spacing: -.01em; }
+/* ================= the news: headlines in a face of their own, a calmer card, a page made for reading ================= */
+:root { --nw-head: 'Unbounded Variable', 'Manrope Variable', system-ui, sans-serif; }
+.nw-page { --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head); font-weight: 700; letter-spacing: -.01em; }
 .nw-head { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; }
 
 /* the date on a cover */
 .nw-tile { position: absolute; top: .75rem; left: .75rem; z-index: 2; display: grid; justify-items: center; min-width: 3.2rem; padding: .3rem .55rem .35rem; border-radius: 12px; background: rgb(12 10 10 / .62); color: #fff; line-height: 1; backdrop-filter: blur(6px); }
-.nw-tile b { font-family: var(--nw-head, Georgia, serif); font-size: 1.55rem; font-weight: 700; }
+.nw-tile b { font-family: var(--nw-head); font-size: 1.55rem; font-weight: 700; }
 .nw-tile span { margin-top: 2px; font-size: .75rem; font-weight: 700; }
 .nw-cover-zoomable .nw-tile { top: 1rem; left: 1rem; }
 
@@ -786,9 +787,26 @@ html[data-motion='reduce'] .nw-react-plus1 { display: none; }
 /* the small cards of the related news and of the dense list: the same headline, one mark, the whole card is the link */
 .nw-item { position: relative; border-left: 0; }
 .nw-item::before { display: none; }
-.nw-item .nf-item-title { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; line-height: 1.25; }
+.nw-item .nf-item-title { font-family: var(--nw-head); font-weight: 700; line-height: 1.25; }
 .nw-item .nw-more { display: none; }
 .nw-item .nf-item-title a::after { content: ''; position: absolute; inset: 0; }
 .nw-item .nf-actions :is(a, button), .nw-item .nw-chips :is(a, button) { position: relative; z-index: 2; }
 /* a low banner grows with its headline, so the date tile stays free */
 .nb:not(.nb-compact):not(.is-lead) .nb-banner { height: auto; min-height: 10.5rem; }
+
+/* Unbounded is wide: a lighter weight and smaller steps, so a long Russian headline keeps to three lines */
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), .nw-item .nf-item-title { font-weight: 600; letter-spacing: -.015em; }
+.nb:not(.nb-compact) .nb-title, :root[data-ember='1'] .nw-page .nb:not(.nb-compact) .nb-title { font-size: 1.15rem; line-height: 1.32; }
+.nb.is-lead .nb-body > .nb-title, :root[data-ember='1'] .nw-page .nb.is-lead .nb-body > .nb-title { font-size: clamp(1.3rem, 1.9vw, 1.65rem); line-height: 1.3; }
+.nb.nb-compact .nb-title { font-size: .95rem; line-height: 1.32; }
+.nw-cover .nw-cover-title, :root[data-ember='1'] .nw-article .nw-cover-title { font-size: clamp(1.35rem, 3vw, 2.1rem); line-height: 1.28; }
+.nw-article .nw-prose-lg .nw-h { font-size: 1.1em; line-height: 1.35; }
+.nw-page .nw-h2 { font-size: 1.05rem; }
+.nw-pn-title { font-size: .875rem; }
+.nw-item .nf-item-title { font-size: .95rem; line-height: 1.35; }
+.nw-tile b { font-size: 1.3rem; font-weight: 600; }
+/* the headline over a cover leaves room for the date tile, and its lines are even (no «18:00» alone on the last one) */
+.nw-cover .nw-cover-in, .nw-article .nw-cover-in { padding-top: 5.2rem; }
+.nb-title, .nw-cover-title, .nw-item .nf-item-title, .nw-pn-title { text-wrap: balance; }
+.nw-article .nw-cover .nw-cover-in, .nw-article .nw-cover.is-gen .nw-cover-in { padding-top: 5.4rem; }
+.nw-article .cm-blank a.btn { height: auto; padding-block: .55rem; line-height: 1.3; text-align: center; }

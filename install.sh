@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="0c4aaf456881"
+COREGSM_BUILD="b8bf8175a7cc"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.3"
+COREGSM_VERSION="1.3.4"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -52507,8 +52507,8 @@ __COREGSM_EOF__
       "dependencies": {
         "@fontsource-variable/golos-text": "^5.3.0",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
-        "@fontsource-variable/literata": "^5.3.0",
         "@fontsource-variable/manrope": "^5.3.0",
+        "@fontsource-variable/unbounded": "^5.3.0",
         "@radix-ui/react-dialog": "^1.3.1",
         "@radix-ui/react-dropdown-menu": "^2.2.1",
         "@radix-ui/react-popover": "^1.3.1",
@@ -52727,19 +52727,19 @@ __COREGSM_EOF__
         "url": "https://github.com/sponsors/ayuhito"
       }
     },
-    "node_modules/@fontsource-variable/literata": {
+    "node_modules/@fontsource-variable/manrope": {
       "version": "5.3.0",
-      "resolved": "https://registry.npmjs.org/@fontsource-variable/literata/-/literata-5.3.0.tgz",
-      "integrity": "sha512-1Jw7xvOcoGyB83lxB2nG4bfNbqtX2/TTbdh9sHAOmU064SvmSdulDtA5RBu5JYWf64fdaKX7xU+z3GO1T2bCHA==",
+      "resolved": "https://registry.npmjs.org/@fontsource-variable/manrope/-/manrope-5.3.0.tgz",
+      "integrity": "sha512-6D5dgokHsWDDMtmXHznKa0hK229NN+1a4BLPmUCLqcO1Pw5EEhWY5RFt0AcXnVRAljFFPfRtLkJePQj6LSsV6g==",
       "license": "OFL-1.1",
       "funding": {
         "url": "https://github.com/sponsors/ayuhito"
       }
     },
-    "node_modules/@fontsource-variable/manrope": {
+    "node_modules/@fontsource-variable/unbounded": {
       "version": "5.3.0",
-      "resolved": "https://registry.npmjs.org/@fontsource-variable/manrope/-/manrope-5.3.0.tgz",
-      "integrity": "sha512-6D5dgokHsWDDMtmXHznKa0hK229NN+1a4BLPmUCLqcO1Pw5EEhWY5RFt0AcXnVRAljFFPfRtLkJePQj6LSsV6g==",
+      "resolved": "https://registry.npmjs.org/@fontsource-variable/unbounded/-/unbounded-5.3.0.tgz",
+      "integrity": "sha512-ea565Ncn4r7gPdBEHcmaF31V11hDfkL7b/JCklLobQbMfbu2ZZQrVWNgdeEFWFLqNh36yhieZWOgxdAnMTzrLg==",
       "license": "OFL-1.1",
       "funding": {
         "url": "https://github.com/sponsors/ayuhito"
@@ -56670,8 +56670,8 @@ __COREGSM_EOF__
   "dependencies": {
     "@fontsource-variable/golos-text": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/literata": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/unbounded": "^5.3.0",
     "@radix-ui/react-dialog": "^1.3.1",
     "@radix-ui/react-dropdown-menu": "^2.2.1",
     "@radix-ui/react-popover": "^1.3.1",
@@ -163200,8 +163200,8 @@ import ReactDOM from 'react-dom/client';
 // classic look pays for a few kilobytes of CSS and the Ember look gets its typeface with the first paint instead of swapping to it a second later
 import '@fontsource-variable/manrope/wght.css';
 import '@fontsource-variable/golos-text/wght.css';
-// the serif of the news headlines (Cyrillic)
-import '@fontsource-variable/literata/wght.css';
+// the wide face of the news headlines (Cyrillic)
+import '@fontsource-variable/unbounded/wght.css';
 // the monospace of addresses and codes (Latin and Cyrillic)
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './index.css';
@@ -185619,14 +185619,15 @@ html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-
 html[data-motion='reduce'] :is(.nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim) { animation: none; }
 html[data-motion='reduce'] .nw-react-plus1 { display: none; }
 
-/* ================= the news: headlines in a serif, a calmer card, a page made for reading ================= */
-.nw-page { --nw-head: 'Literata Variable', Literata, Georgia, 'Times New Roman', serif; --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
-:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; letter-spacing: -.01em; }
+/* ================= the news: headlines in a face of their own, a calmer card, a page made for reading ================= */
+:root { --nw-head: 'Unbounded Variable', 'Manrope Variable', system-ui, sans-serif; }
+.nw-page { --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head); font-weight: 700; letter-spacing: -.01em; }
 .nw-head { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; }
 
 /* the date on a cover */
 .nw-tile { position: absolute; top: .75rem; left: .75rem; z-index: 2; display: grid; justify-items: center; min-width: 3.2rem; padding: .3rem .55rem .35rem; border-radius: 12px; background: rgb(12 10 10 / .62); color: #fff; line-height: 1; backdrop-filter: blur(6px); }
-.nw-tile b { font-family: var(--nw-head, Georgia, serif); font-size: 1.55rem; font-weight: 700; }
+.nw-tile b { font-family: var(--nw-head); font-size: 1.55rem; font-weight: 700; }
 .nw-tile span { margin-top: 2px; font-size: .75rem; font-weight: 700; }
 .nw-cover-zoomable .nw-tile { top: 1rem; left: 1rem; }
 
@@ -185678,12 +185679,29 @@ html[data-motion='reduce'] .nw-react-plus1 { display: none; }
 /* the small cards of the related news and of the dense list: the same headline, one mark, the whole card is the link */
 .nw-item { position: relative; border-left: 0; }
 .nw-item::before { display: none; }
-.nw-item .nf-item-title { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; line-height: 1.25; }
+.nw-item .nf-item-title { font-family: var(--nw-head); font-weight: 700; line-height: 1.25; }
 .nw-item .nw-more { display: none; }
 .nw-item .nf-item-title a::after { content: ''; position: absolute; inset: 0; }
 .nw-item .nf-actions :is(a, button), .nw-item .nw-chips :is(a, button) { position: relative; z-index: 2; }
 /* a low banner grows with its headline, so the date tile stays free */
 .nb:not(.nb-compact):not(.is-lead) .nb-banner { height: auto; min-height: 10.5rem; }
+
+/* Unbounded is wide: a lighter weight and smaller steps, so a long Russian headline keeps to three lines */
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), .nw-item .nf-item-title { font-weight: 600; letter-spacing: -.015em; }
+.nb:not(.nb-compact) .nb-title, :root[data-ember='1'] .nw-page .nb:not(.nb-compact) .nb-title { font-size: 1.15rem; line-height: 1.32; }
+.nb.is-lead .nb-body > .nb-title, :root[data-ember='1'] .nw-page .nb.is-lead .nb-body > .nb-title { font-size: clamp(1.3rem, 1.9vw, 1.65rem); line-height: 1.3; }
+.nb.nb-compact .nb-title { font-size: .95rem; line-height: 1.32; }
+.nw-cover .nw-cover-title, :root[data-ember='1'] .nw-article .nw-cover-title { font-size: clamp(1.35rem, 3vw, 2.1rem); line-height: 1.28; }
+.nw-article .nw-prose-lg .nw-h { font-size: 1.1em; line-height: 1.35; }
+.nw-page .nw-h2 { font-size: 1.05rem; }
+.nw-pn-title { font-size: .875rem; }
+.nw-item .nf-item-title { font-size: .95rem; line-height: 1.35; }
+.nw-tile b { font-size: 1.3rem; font-weight: 600; }
+/* the headline over a cover leaves room for the date tile, and its lines are even (no «18:00» alone on the last one) */
+.nw-cover .nw-cover-in, .nw-article .nw-cover-in { padding-top: 5.2rem; }
+.nb-title, .nw-cover-title, .nw-item .nf-item-title, .nw-pn-title { text-wrap: balance; }
+.nw-article .nw-cover .nw-cover-in, .nw-article .nw-cover.is-gen .nw-cover-in { padding-top: 5.4rem; }
+.nw-article .cm-blank a.btn { height: auto; padding-block: .55rem; line-height: 1.3; text-align: center; }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/styles"
   cat > "$APP_DIR/core-frontend/src/styles/news.css" << '__COREGSM_EOF__'
@@ -185738,7 +185756,7 @@ __COREGSM_EOF__
 .ne-date span { margin-top: .2rem; font-size: .9375rem; font-weight: 650; text-transform: lowercase; }
 .ne-date small { margin-top: .15rem; font-size: .75rem; font-weight: 600; }
 .ne-body { display: grid; gap: .5rem; min-width: 0; }
-.ne-title { margin: 0; font-family: 'Literata Variable', Literata, Georgia, 'Times New Roman', serif; font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 600; line-height: 1.16; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ne-title { margin: 0; font-family: var(--nw-head); font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 600; line-height: 1.16; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .ne-title a { color: inherit; text-decoration: none; }
 .ne-title a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .18em; text-decoration-color: var(--nf-accent, rgb(var(--brand))); }
 .ne-text { margin: 0; max-width: 60ch; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.55; color: rgb(var(--mute)); }
