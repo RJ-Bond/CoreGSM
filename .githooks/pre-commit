@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Enabled with: git config core.hooksPath .githooks
+# The project keeps assistants out of the authorship of its commits (see CLAUDE.md).
+author="$(git var GIT_AUTHOR_IDENT 2>/dev/null)"
+committer="$(git var GIT_COMMITTER_IDENT 2>/dev/null)"
+if printf '%s\n%s\n' "$author" "$committer" | grep -qiE '^(claude\b|.*<[^>]*@anthropic\.com>)'; then
+  echo "Коммит остановлен: автором или коммиттером указан Claude."
+  echo 'Задайте автора проекта: git config user.name "RJ-Bond"; git config user.email "212257546+RJ-Bond@users.noreply.github.com"'
+  exit 1
+fi

@@ -16,7 +16,12 @@ concurrency:
 
 jobs:
   backend:
+    # the API tests start a real backend each, so they are cut into three parts that run side by side
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: src/core-backend
@@ -29,13 +34,14 @@ jobs:
           cache-dependency-path: src/core-backend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: Typecheck
+        if: matrix.shard == 1
         run: |
           set -o pipefail
           npm run typecheck 2>&1 | tee /tmp/typecheck.log || { echo "::error title=backend typecheck::$(head -c 1500 /tmp/typecheck.log | tr '\n' ' ')"; exit 1; }
       - name: API and embed tests
         run: |
           set -o pipefail
-          npm test 2>&1 | tee /tmp/test.log || { echo "::error title=backend tests::$(grep -E '^\s*(not ok|# Subtest|error:|expected|actual|\+|-) |AssertionError|Error:' /tmp/test.log | head -c 1800 | tr '\n' ' ')"; exit 1; }
+          node --import tsx --test --test-concurrency=2 --test-shard=${{ matrix.shard }}/3 test/*.test.ts 2>&1 | tee /tmp/test.log || { echo "::error title=backend tests::$(grep -E '^\s*(not ok|# Subtest|error:|expected|actual|\+|-) |AssertionError|Error:' /tmp/test.log | head -c 1800 | tr '\n' ' ')"; exit 1; }
 
   frontend:
     runs-on: ubuntu-latest
@@ -90,6 +96,17 @@ jobs:
           set -e
           if git ls-files | grep -E '(^|/)(\.env|.*\.db|.*\.sqlite)$'; then echo 'forbidden file committed'; exit 1; fi
           if git grep -nE '(discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{20,}|[MN][A-Za-z0-9]{23,25}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,})' -- . ':!tests' ':!docs'; then echo 'looks like a Discord token or webhook'; exit 1; fi
+      - name: The authors of the pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch -q --depth=50 origin "$GITHUB_REF"
+          range="$BEFORE..$GITHUB_SHA"
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="-20 $GITHUB_SHA"
+          git log $range --format='%h %an <%ae>' | grep -iE ' claude\b|@anthropic\.com>' | while read -r line; do
+            echo "::warning title=commit author::$line — CLAUDE.md asks not to list Claude as an author; run: git config core.hooksPath .githooks"
+          done || true
       - name: UI rules that prevent the Chrome black-square flash
         run: |
           set -e

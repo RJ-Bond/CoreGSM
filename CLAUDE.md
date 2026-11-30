@@ -5,3 +5,4 @@
 - Перед каждым коммитом, который меняет `src/**` или `tools/**`: `bash tools/build-installer.sh` (обновляет `install.sh` и `version.txt`, номер версии растёт сам).
 - Сообщения владельцу — по-русски. Работаем напрямую в `main` (решение владельца): коммит и `git push origin main` без веток и PR, перед push — `git pull --rebase origin main`. Историю `main` не переписывать без прямой просьбы владельца.
 - В коммитах, PR и файлах не указывать Claude и Claude Code как автора или соавтора (без строк `Co-Authored-By`, `Generated with`, `Claude-Session`).
+- Перед первым коммитом в новом окружении: `git config user.name "RJ-Bond"`, `git config user.email "212257546+RJ-Bond@users.noreply.github.com"` и `git config core.hooksPath .githooks`. Хуки не дают закоммитить от имени Claude и перед push в `main` запускают быстрые проверки (`bash tools/check.sh`, около минуты).
