@@ -240,7 +240,7 @@ export function Comments({ newsId }: { newsId: number }) {
         <div className="cm-blank">
           <span className="cm-blank-ico" aria-hidden>💬</span>
           <p className="cm-empty">{t('nw.cm.empty')}</p>
-          {!data.canPost && !data.locked && !me && <a className="btn btn-soft btn-sm" href="/login">{t('nw.cm.login')}</a>}
+          {!data.canPost && !data.locked && !me && <a className="btn btn-sm" href="/login">{t('nw.cm.login')}</a>}
         </div>
       )}
       {data && tree.length > 0 && !data.canPost && !data.locked && !me && <p className="cm-note"><a href="/login">{t('nw.cm.login')}</a></p>}

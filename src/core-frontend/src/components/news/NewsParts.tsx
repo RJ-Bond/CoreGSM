@@ -474,6 +474,7 @@ export function Reactions({
         {compact && (
           <button type="button" className="nw-react-btn nw-react-plus" aria-expanded={more} aria-label={t('nw.react.more')} title={t('nw.react.more')} onClick={() => setMore((v) => !v)}>
             <span aria-hidden>{more ? '−' : '＋'}</span>
+            {!more && <span aria-hidden className="nw-react-say">{t('nw.react.add')}</span>}
           </button>
         )}
       </div>

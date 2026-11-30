@@ -1061,6 +1061,7 @@ const ru = {
   'nw.expand': 'Развернуть',
   'nw.collapse': 'Свернуть',
   'nw.react.more': 'Другие реакции',
+  'nw.react.add': 'Реакция',
   'nw.work.title': 'Технические работы',
   'nw.work.now': 'Работы идут',
   'nw.work.len': 'около {n} мин',

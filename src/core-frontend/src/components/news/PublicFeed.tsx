@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { createPortal } from 'react-dom';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
-import { ago, fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
+import { fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
 import { useAuth } from '../../auth';
 import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine, useNow } from './NewsParts';
 import RubricArt from './RubricArt';
@@ -206,6 +206,7 @@ export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDa
         {cv.art}
       </div>
       <div className="nw-cover-shade" aria-hidden />
+      {c.at && <DateTile at={c.at} />}
       <div className="nw-cover-in">
         <div className="nw-cover-chips">
           {c.pinned && <PinChip />}
@@ -215,6 +216,19 @@ export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDa
         <H className="nw-cover-title">{href ? <a href={href}>{breakable(c.title)}</a> : breakable(c.title)}</H>
       </div>
     </div>
+  );
+}
+
+/** the day of a news as a tile on its cover: «30» over «ноя» */
+export function DateTile({ at }: { at: number }) {
+  const { lang } = useI18n();
+  const d = new Date(at);
+  const month = d.toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU', { month: 'short' }).replace('.', '');
+  return (
+    <time className="nw-tile" dateTime={d.toISOString()} title={fmtDateTime(at)}>
+      <b>{d.getDate()}</b>
+      <span>{month}</span>
+    </time>
   );
 }
 
@@ -290,17 +304,20 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
       <a className="nb-stretch" href={href} tabIndex={-1} aria-label={c.title} />
       <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
         {cv.art}
+        {c.at && <DateTile at={c.at} />}
         <span className="nb-banner-in">
           <span className="nb-chips">
             {fresh && <span className="nw-new"><i aria-hidden />{t('nw.new')}</span>}
             {c.pinned && <PinChip />}
             <CategoryChip category={c.category} />
           </span>
-          <h3 className="nb-title">{breakable(c.title)}</h3>
+          {!lead && <h3 className="nb-title">{breakable(c.title)}</h3>}
         </span>
         {minutes >= 2 && <ReadRing minutes={minutes} />}
       </a>
       <div className="nb-body">
+        {/* the freshest news: its headline stands beside the cover, large */}
+        {lead && <h3 className="nb-title"><a href={href}>{breakable(c.title)}</a></h3>}
         {c.countdownAt != null && c.category === 'maintenance' && <WorkLine at={c.countdownAt} fields={c.fields} />}
         <WhenLine c={c} />
         {(c.text || c.fields.length > 0) && <div className={`nb-text ${long ? 'is-long' : ''} ${open ? 'is-open' : ''}`}><NewsText text={c.text} fields={c.fields} /></div>}
@@ -309,13 +326,11 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
         <div className="nb-foot">
           <span className="nb-who">
             {c.author && <AuthorLine name={c.author.name} icon={c.author.icon} role={c.role} />}
-            {c.at && <time className="nb-ago" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{ago(c.at)}</time>}
             {(minutes > 0 || c.views > 0) && <span className="nb-ago">{[minutes > 0 ? t('nw.readTime', { n: minutes }) : '', c.views > 0 ? `👁 ${c.views}` : ''].filter(Boolean).join(' · ')}</span>}
           </span>
           <span className="nb-tools">
             <span className="nb-react"><Reactions id={c.id} reactions={rx} canReact={!!me} onChange={setRx} compact /></span>
             {c.comments > 0 && <a className="nw-cmcount" href={`${href}#comments`} aria-label={t('nw.cm.count', { n: c.comments })}>💬 {c.comments}</a>}
-            <a className="nb-more" href={href}>{t('nw.readShort')}<span aria-hidden> →</span></a>
             <span className="nb-hover">
               <button type="button" className="nb-tool" onClick={() => void copy()} title={t('nw.copyLink')} aria-label={t('nw.copyLink')}><IconCopyLink /></button>
               {canEdit && <a className="nb-tool" href={`/admin/news/${c.id}`} title={t('nw.edit')} aria-label={t('nw.edit')}><IconEditPen /></a>}

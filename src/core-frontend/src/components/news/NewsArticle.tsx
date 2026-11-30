@@ -169,7 +169,7 @@ export function NewsArticle({
         {(c.author || c.at || c.countdownAt || minutes > 0 || (c.views > 0 && !preview)) && (
           <div className="nf-meta">
             {c.author && <AuthorLine name={c.author.name} icon={c.author.icon} role={c.role} />}
-            {c.at && <time className="nw-when" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{newsWhen(c.at)}</time>}
+            {c.at && <time className="nw-stamp" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{newsWhen(c.at)}</time>}
             {minutes > 0 && <span className="nw-read">{t('nw.readTime', { n: minutes })}</span>}
             {!preview && c.views > 0 && <span className="nw-read" title={t('nw.views', { n: c.views })}>👁 {c.views}</span>}
             {c.countdownAt && <Countdown at={c.countdownAt} label={c.countdownLabel} />}

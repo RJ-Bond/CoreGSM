@@ -726,3 +726,69 @@ html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-
 }
 html[data-motion='reduce'] :is(.nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim) { animation: none; }
 html[data-motion='reduce'] .nw-react-plus1 { display: none; }
+
+/* ================= the news: headlines in a serif, a calmer card, a page made for reading ================= */
+.nw-page { --nw-head: 'Literata Variable', Literata, Georgia, 'Times New Roman', serif; --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; letter-spacing: -.01em; }
+.nw-head { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; }
+
+/* the date on a cover */
+.nw-tile { position: absolute; top: .75rem; left: .75rem; z-index: 2; display: grid; justify-items: center; min-width: 3.2rem; padding: .3rem .55rem .35rem; border-radius: 12px; background: rgb(12 10 10 / .62); color: #fff; line-height: 1; backdrop-filter: blur(6px); }
+.nw-tile b { font-family: var(--nw-head, Georgia, serif); font-size: 1.55rem; font-weight: 700; }
+.nw-tile span { margin-top: 2px; font-size: .75rem; font-weight: 700; }
+.nw-cover-zoomable .nw-tile { top: 1rem; left: 1rem; }
+
+/* covers: the drawing keeps to the upper corner, a dark foot keeps the headline readable on any picture */
+.nb-banner .rb-wrap, .nw-cover .rb-wrap { inset: .5rem .75rem 46% auto; width: min(38%, 15rem); opacity: .34; }
+.nb-banner::after { content: ''; position: absolute; inset: 38% 0 0 0; z-index: 1; background: linear-gradient(180deg, transparent, rgb(8 8 12 / .78)); pointer-events: none; }
+.nw-cover.is-gen .nw-cover-shade { opacity: 1; }
+
+/* one mark of the rubric: its chip */
+.nb::before, .nb:hover::before { display: none; }
+
+/* the freshest news: the cover on the left, the headline and the first lines on the right */
+@media (min-width: 900px) {
+  .nb.is-lead { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr); align-items: stretch; }
+  .nb.is-lead .nb-banner { height: 100%; min-height: 17rem; }
+  .nb.is-lead .nb-body { display: flex; flex-direction: column; justify-content: center; gap: .75rem; padding: 1.5rem 1.75rem; }
+  .nb.is-lead .nb-foot { margin-top: auto; }
+}
+.nb.is-lead .nb-body > .nb-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: rgb(var(--ink)); text-shadow: none; font-size: clamp(1.6rem, 2.4vw, 2.1rem); line-height: 1.15; }
+.nb.is-lead .nb-body > .nb-title a { position: relative; z-index: 2; color: inherit; text-decoration: none; }
+.nb.is-lead .nb-body > .nb-title a:hover { text-decoration: underline; }
+.nw-react-say { margin-left: .35rem; font-size: .8125rem; font-weight: 700; }
+.nb-react .nw-react-plus { padding: 0 .65rem; }
+
+/* the page of a news: wider, a text made for reading */
+.nw-article-wrap, :root[data-ember='1'] .nw-article-wrap { max-width: 60rem; }
+.nw-article .nw-prose-lg { max-width: 68ch; font-family: var(--nw-read); font-size: 1.125rem; }
+.nw-article .nw-prose-lg .leading-snug { line-height: 1.75; }
+.nw-article .nw-prose-lg .leading-snug > div:first-child:not(.nw-h):not(.nw-li):not(.nw-quote) { font-size: 1.14em; line-height: 1.65; color: rgb(var(--ink)); }
+.nw-article .nw-prose-lg .nw-h { margin-top: 1.1em; padding-top: .8em; border-top: 1px solid rgb(var(--line)); line-height: 1.25; }
+.nw-article .nw-prose-lg .leading-snug > .nw-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.nw-article .nw-prose-lg .nw-li { margin: .15em 0; }
+.nw-article .nw-prose-lg .nw-li > span:first-child { color: rgb(var(--link)); font-weight: 800; }
+.nw-article .nw-prose-lg .nw-quote { margin: .7em 0; padding: .75em 1em; border-radius: 0 14px 14px 0; border-left-color: rgb(var(--brand)) !important; background: rgb(var(--brand) / .09); }
+.nw-stamp { font-weight: 700; color: rgb(var(--ink)); }
+/* no holes between the text, the reactions and the comments */
+.nw-article > .nw-article-in + .nw-article-in { padding-top: 0; }
+.nw-article-in { gap: 1.1rem; }
+.nw-article .cm-blank { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; padding: .9rem 1rem; }
+.nw-article .cm-blank a.btn { text-decoration: none; color: #fff; }
+.nw-prevnext:has(> span:empty) .nw-pn { grid-column: 1 / -1; text-align: left; }
+
+/* a serif needs room for its tails; the date tile never sits on the rubric of a low banner */
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title) { line-height: 1.24; padding-bottom: .08em; }
+.nb:not(.nb-compact) .nb-banner { padding-top: 4.6rem; }
+/* the way in under empty comments: a real button (the page's buttons are drawn as links, this one must not be) */
+.nw-article .cm-blank a.btn { background: rgb(var(--brand)) !important; color: #fff !important; min-height: 40px; padding: 0 1.1rem; border-radius: 12px; text-decoration: none; }
+.nw-article .cm-blank a.btn::after { content: none; }
+/* the small cards of the related news and of the dense list: the same headline, one mark, the whole card is the link */
+.nw-item { position: relative; border-left: 0; }
+.nw-item::before { display: none; }
+.nw-item .nf-item-title { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; line-height: 1.25; }
+.nw-item .nw-more { display: none; }
+.nw-item .nf-item-title a::after { content: ''; position: absolute; inset: 0; }
+.nw-item .nf-actions :is(a, button), .nw-item .nw-chips :is(a, button) { position: relative; z-index: 2; }
+/* a low banner grows with its headline, so the date tile stays free */
+.nb:not(.nb-compact):not(.is-lead) .nb-banner { height: auto; min-height: 10.5rem; }

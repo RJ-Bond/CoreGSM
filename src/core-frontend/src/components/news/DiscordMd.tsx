@@ -245,12 +245,12 @@ export function DiscordMd({ text }: { text: string }) {
     const li = /^(\s*)[-*•]\s+(.*)$/.exec(line);
     if (li) {
       const lvl = Math.min(2, Math.floor(li[1].length / 2));
-      out.push(<div key={i} className="flex gap-2" style={{ paddingLeft: 8 + lvl * 16 }}><span aria-hidden>{lvl ? '◦' : '•'}</span><span className="min-w-0">{inlineMd(li[2])}</span></div>);
+      out.push(<div key={i} className="nw-li flex gap-2" style={{ paddingLeft: 8 + lvl * 16 }}><span aria-hidden>{lvl ? '◦' : '•'}</span><span className="min-w-0">{inlineMd(li[2])}</span></div>);
       continue;
     }
     const ol = /^(\s*)(\d+)\.\s+(.*)$/.exec(line);
     if (ol) {
-      out.push(<div key={i} className="flex gap-1.5" style={{ paddingLeft: 8 + Math.min(2, Math.floor(ol[1].length / 2)) * 16 }}><span aria-hidden className="tabular-nums">{ol[2]}.</span><span className="min-w-0">{inlineMd(ol[3])}</span></div>);
+      out.push(<div key={i} className="nw-li flex gap-1.5" style={{ paddingLeft: 8 + Math.min(2, Math.floor(ol[1].length / 2)) * 16 }}><span aria-hidden className="tabular-nums">{ol[2]}.</span><span className="min-w-0">{inlineMd(ol[3])}</span></div>);
       continue;
     }
     out.push(line.trim() === '' ? <div key={i} className="h-[0.6em]" /> : <div key={i}>{inlineMd(line)}</div>);
@@ -260,7 +260,7 @@ export function DiscordMd({ text }: { text: string }) {
 
 function Quote({ children }: { children: ReactNode }) {
   const th = useContext(ThemeCtx);
-  return <div className="my-0.5 pl-3" style={{ borderLeft: `4px solid ${th.quote}` }}>{children}</div>;
+  return <div className="nw-quote my-0.5 pl-3" style={{ borderLeft: `4px solid ${th.quote}` }}>{children}</div>;
 }
 
 function CodeBlock({ text, background, border }: { text: string; background: string; border: string }) {

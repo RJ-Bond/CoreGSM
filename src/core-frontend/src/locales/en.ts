@@ -1060,6 +1060,7 @@ const en: Record<keyof typeof ru, string> = {
   'nw.expand': 'Show more',
   'nw.collapse': 'Show less',
   'nw.react.more': 'More reactions',
+  'nw.react.add': 'React',
   'nw.work.title': 'Maintenance',
   'nw.work.now': 'Maintenance is under way',
   'nw.work.len': 'about {n} min',

@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="7e28ac16af99"
+COREGSM_BUILD="0c4aaf456881"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.2"
+COREGSM_VERSION="1.3.3"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -134961,7 +134961,7 @@ export function Comments({ newsId }: { newsId: number }) {
         <div className="cm-blank">
           <span className="cm-blank-ico" aria-hidden>💬</span>
           <p className="cm-empty">{t('nw.cm.empty')}</p>
-          {!data.canPost && !data.locked && !me && <a className="btn btn-soft btn-sm" href="/login">{t('nw.cm.login')}</a>}
+          {!data.canPost && !data.locked && !me && <a className="btn btn-sm" href="/login">{t('nw.cm.login')}</a>}
         </div>
       )}
       {data && tree.length > 0 && !data.canPost && !data.locked && !me && <p className="cm-note"><a href="/login">{t('nw.cm.login')}</a></p>}
@@ -135226,12 +135226,12 @@ export function DiscordMd({ text }: { text: string }) {
     const li = /^(\s*)[-*•]\s+(.*)$/.exec(line);
     if (li) {
       const lvl = Math.min(2, Math.floor(li[1].length / 2));
-      out.push(<div key={i} className="flex gap-2" style={{ paddingLeft: 8 + lvl * 16 }}><span aria-hidden>{lvl ? '◦' : '•'}</span><span className="min-w-0">{inlineMd(li[2])}</span></div>);
+      out.push(<div key={i} className="nw-li flex gap-2" style={{ paddingLeft: 8 + lvl * 16 }}><span aria-hidden>{lvl ? '◦' : '•'}</span><span className="min-w-0">{inlineMd(li[2])}</span></div>);
       continue;
     }
     const ol = /^(\s*)(\d+)\.\s+(.*)$/.exec(line);
     if (ol) {
-      out.push(<div key={i} className="flex gap-1.5" style={{ paddingLeft: 8 + Math.min(2, Math.floor(ol[1].length / 2)) * 16 }}><span aria-hidden className="tabular-nums">{ol[2]}.</span><span className="min-w-0">{inlineMd(ol[3])}</span></div>);
+      out.push(<div key={i} className="nw-li flex gap-1.5" style={{ paddingLeft: 8 + Math.min(2, Math.floor(ol[1].length / 2)) * 16 }}><span aria-hidden className="tabular-nums">{ol[2]}.</span><span className="min-w-0">{inlineMd(ol[3])}</span></div>);
       continue;
     }
     out.push(line.trim() === '' ? <div key={i} className="h-[0.6em]" /> : <div key={i}>{inlineMd(line)}</div>);
@@ -135241,7 +135241,7 @@ export function DiscordMd({ text }: { text: string }) {
 
 function Quote({ children }: { children: ReactNode }) {
   const th = useContext(ThemeCtx);
-  return <div className="my-0.5 pl-3" style={{ borderLeft: `4px solid ${th.quote}` }}>{children}</div>;
+  return <div className="nw-quote my-0.5 pl-3" style={{ borderLeft: `4px solid ${th.quote}` }}>{children}</div>;
 }
 
 function CodeBlock({ text, background, border }: { text: string; background: string; border: string }) {
@@ -136115,7 +136115,7 @@ export function NewsArticle({
         {(c.author || c.at || c.countdownAt || minutes > 0 || (c.views > 0 && !preview)) && (
           <div className="nf-meta">
             {c.author && <AuthorLine name={c.author.name} icon={c.author.icon} role={c.role} />}
-            {c.at && <time className="nw-when" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{newsWhen(c.at)}</time>}
+            {c.at && <time className="nw-stamp" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{newsWhen(c.at)}</time>}
             {minutes > 0 && <span className="nw-read">{t('nw.readTime', { n: minutes })}</span>}
             {!preview && c.views > 0 && <span className="nw-read" title={t('nw.views', { n: c.views })}>👁 {c.views}</span>}
             {c.countdownAt && <Countdown at={c.countdownAt} label={c.countdownLabel} />}
@@ -136750,6 +136750,7 @@ export function Reactions({
         {compact && (
           <button type="button" className="nw-react-btn nw-react-plus" aria-expanded={more} aria-label={t('nw.react.more')} title={t('nw.react.more')} onClick={() => setMore((v) => !v)}>
             <span aria-hidden>{more ? '−' : '＋'}</span>
+            {!more && <span aria-hidden className="nw-react-say">{t('nw.react.add')}</span>}
           </button>
         )}
       </div>
@@ -137023,30 +137024,32 @@ export function NewsListPage() {
   return (
     <div className="nw-page">
       <div className="nw-glow" aria-hidden />
+      <div className="nw-head">
+      <PageHead icon={<IconNews />} title={t('nav.news')} subtitle={t('nw.subtitle')} />
+      {(counts.all > 0 && rubrics.length > 0) || (loaded && counts.all > 1) ? (
+        <div className="nw-bar">
+          {counts.all > 0 && rubrics.length > 0 ? (
+            <div className="nw-rubrics" role="group" aria-label={t('nw.rubrics')}>
+              {chip('all')}
+              {rubrics.map((r) => chip(r))}
+            </div>
+          ) : <span className="flex-1" />}
+          {loaded && counts.all > 1 && (
+            <div className="seg nw-viewseg" role="group" aria-label={t('nw.view')}>
+              <button type="button" className="seg-item" aria-pressed={!dense} title={t('nw.view.cards')} aria-label={t('nw.view.cards')} onClick={() => setDense(false)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+              </button>
+              <button type="button" className="seg-item" aria-pressed={dense} title={t('nw.view.dense')} aria-label={t('nw.view.dense')} onClick={() => setDense(true)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+              </button>
+            </div>
+          )}
+          {loaded && counts.all > 1 && <FeedMenu sort={sort} dense={dense} onSort={setSort} onDense={setDense} />}
+        </div>
+      ) : null}
+      </div>
       <div className={`nw-grid ${hasSide ? 'has-side' : ''}`}>
         <div className="nw-main">
-          <PageHead icon={<IconNews />} title={t('nav.news')} subtitle={t('nw.subtitle')} />
-          {(counts.all > 0 && rubrics.length > 0) || (loaded && counts.all > 1) ? (
-            <div className="nw-bar">
-              {counts.all > 0 && rubrics.length > 0 ? (
-                <div className="nw-rubrics" role="group" aria-label={t('nw.rubrics')}>
-                  {chip('all')}
-                  {rubrics.map((r) => chip(r))}
-                </div>
-              ) : <span className="flex-1" />}
-              {loaded && counts.all > 1 && (
-                <div className="seg nw-viewseg" role="group" aria-label={t('nw.view')}>
-                  <button type="button" className="seg-item" aria-pressed={!dense} title={t('nw.view.cards')} aria-label={t('nw.view.cards')} onClick={() => setDense(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-                  </button>
-                  <button type="button" className="seg-item" aria-pressed={dense} title={t('nw.view.dense')} aria-label={t('nw.view.dense')} onClick={() => setDense(true)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-                  </button>
-                </div>
-              )}
-              {loaded && counts.all > 1 && <FeedMenu sort={sort} dense={dense} onSort={setSort} onDense={setDense} />}
-            </div>
-          ) : null}
           {loaded && author && (
             <div className="nw-tools">
               <button type="button" className="nw-rub" onClick={clearAuthor}>{t('nw.author.filter')} <span aria-hidden>✕</span></button>
@@ -137427,7 +137430,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { createPortal } from 'react-dom';
 import type { NewsAction, NewsCategory, NewsChange, NewsReaction, PublicNews, Server } from '../../api';
 import { useI18n, t } from '../../i18n';
-import { ago, fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
+import { fmtDate, fmtDateTime, fmtTime, toast } from '../../ui';
 import { useAuth } from '../../auth';
 import { AuthorLine, CategoryChip, Countdown, NewsText, PinChip, Reactions, WorkLine, useNow } from './NewsParts';
 import RubricArt from './RubricArt';
@@ -137631,6 +137634,7 @@ export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDa
         {cv.art}
       </div>
       <div className="nw-cover-shade" aria-hidden />
+      {c.at && <DateTile at={c.at} />}
       <div className="nw-cover-in">
         <div className="nw-cover-chips">
           {c.pinned && <PinChip />}
@@ -137640,6 +137644,19 @@ export function NewsCover({ c, servers, as: H = 'h2', href, tall = false, withDa
         <H className="nw-cover-title">{href ? <a href={href}>{breakable(c.title)}</a> : breakable(c.title)}</H>
       </div>
     </div>
+  );
+}
+
+/** the day of a news as a tile on its cover: «30» over «ноя» */
+export function DateTile({ at }: { at: number }) {
+  const { lang } = useI18n();
+  const d = new Date(at);
+  const month = d.toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU', { month: 'short' }).replace('.', '');
+  return (
+    <time className="nw-tile" dateTime={d.toISOString()} title={fmtDateTime(at)}>
+      <b>{d.getDate()}</b>
+      <span>{month}</span>
+    </time>
   );
 }
 
@@ -137715,17 +137732,20 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
       <a className="nb-stretch" href={href} tabIndex={-1} aria-label={c.title} />
       <a className={`nb-banner ${cv.cls}`} data-v={cv.gen ? c.id % 4 : undefined} href={href} style={cv.style} aria-label={c.title}>
         {cv.art}
+        {c.at && <DateTile at={c.at} />}
         <span className="nb-banner-in">
           <span className="nb-chips">
             {fresh && <span className="nw-new"><i aria-hidden />{t('nw.new')}</span>}
             {c.pinned && <PinChip />}
             <CategoryChip category={c.category} />
           </span>
-          <h3 className="nb-title">{breakable(c.title)}</h3>
+          {!lead && <h3 className="nb-title">{breakable(c.title)}</h3>}
         </span>
         {minutes >= 2 && <ReadRing minutes={minutes} />}
       </a>
       <div className="nb-body">
+        {/* the freshest news: its headline stands beside the cover, large */}
+        {lead && <h3 className="nb-title"><a href={href}>{breakable(c.title)}</a></h3>}
         {c.countdownAt != null && c.category === 'maintenance' && <WorkLine at={c.countdownAt} fields={c.fields} />}
         <WhenLine c={c} />
         {(c.text || c.fields.length > 0) && <div className={`nb-text ${long ? 'is-long' : ''} ${open ? 'is-open' : ''}`}><NewsText text={c.text} fields={c.fields} /></div>}
@@ -137734,13 +137754,11 @@ function Entry({ c, servers, seen, lead = false }: { c: Card; servers: Server[] 
         <div className="nb-foot">
           <span className="nb-who">
             {c.author && <AuthorLine name={c.author.name} icon={c.author.icon} role={c.role} />}
-            {c.at && <time className="nb-ago" dateTime={new Date(c.at).toISOString()} title={fmtDateTime(c.at)}>{ago(c.at)}</time>}
             {(minutes > 0 || c.views > 0) && <span className="nb-ago">{[minutes > 0 ? t('nw.readTime', { n: minutes }) : '', c.views > 0 ? `👁 ${c.views}` : ''].filter(Boolean).join(' · ')}</span>}
           </span>
           <span className="nb-tools">
             <span className="nb-react"><Reactions id={c.id} reactions={rx} canReact={!!me} onChange={setRx} compact /></span>
             {c.comments > 0 && <a className="nw-cmcount" href={`${href}#comments`} aria-label={t('nw.cm.count', { n: c.comments })}>💬 {c.comments}</a>}
-            <a className="nb-more" href={href}>{t('nw.readShort')}<span aria-hidden> →</span></a>
             <span className="nb-hover">
               <button type="button" className="nb-tool" onClick={() => void copy()} title={t('nw.copyLink')} aria-label={t('nw.copyLink')}><IconCopyLink /></button>
               {canEdit && <a className="nb-tool" href={`/admin/news/${c.id}`} title={t('nw.edit')} aria-label={t('nw.edit')}><IconEditPen /></a>}
@@ -153162,6 +153180,7 @@ const en: Record<keyof typeof ru, string> = {
   'nw.expand': 'Show more',
   'nw.collapse': 'Show less',
   'nw.react.more': 'More reactions',
+  'nw.react.add': 'React',
   'nw.work.title': 'Maintenance',
   'nw.work.now': 'Maintenance is under way',
   'nw.work.len': 'about {n} min',
@@ -158867,6 +158886,7 @@ const ru = {
   'nw.expand': 'Развернуть',
   'nw.collapse': 'Свернуть',
   'nw.react.more': 'Другие реакции',
+  'nw.react.add': 'Реакция',
   'nw.work.title': 'Технические работы',
   'nw.work.now': 'Работы идут',
   'nw.work.len': 'около {n} мин',
@@ -185598,6 +185618,72 @@ html[data-lite] :is(.rb-spin, .rb-spin-back, .rb-hand, .rb-wave, .rb-float, .rb-
 }
 html[data-motion='reduce'] :is(.nw-peek, .nw-react-emoji.is-bounce, .nw-react-n.is-bump, .nw-ring-float, .nw-toc.is-open, .nw-toc-scrim) { animation: none; }
 html[data-motion='reduce'] .nw-react-plus1 { display: none; }
+
+/* ================= the news: headlines in a serif, a calmer card, a page made for reading ================= */
+.nw-page { --nw-head: 'Literata Variable', Literata, Georgia, 'Times New Roman', serif; --nw-read: 'Golos Text Variable', 'Manrope Variable', system-ui, sans-serif; }
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title, .nw-pn-title, .nw-h2, .nw-h) { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; letter-spacing: -.01em; }
+.nw-head { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; }
+
+/* the date on a cover */
+.nw-tile { position: absolute; top: .75rem; left: .75rem; z-index: 2; display: grid; justify-items: center; min-width: 3.2rem; padding: .3rem .55rem .35rem; border-radius: 12px; background: rgb(12 10 10 / .62); color: #fff; line-height: 1; backdrop-filter: blur(6px); }
+.nw-tile b { font-family: var(--nw-head, Georgia, serif); font-size: 1.55rem; font-weight: 700; }
+.nw-tile span { margin-top: 2px; font-size: .75rem; font-weight: 700; }
+.nw-cover-zoomable .nw-tile { top: 1rem; left: 1rem; }
+
+/* covers: the drawing keeps to the upper corner, a dark foot keeps the headline readable on any picture */
+.nb-banner .rb-wrap, .nw-cover .rb-wrap { inset: .5rem .75rem 46% auto; width: min(38%, 15rem); opacity: .34; }
+.nb-banner::after { content: ''; position: absolute; inset: 38% 0 0 0; z-index: 1; background: linear-gradient(180deg, transparent, rgb(8 8 12 / .78)); pointer-events: none; }
+.nw-cover.is-gen .nw-cover-shade { opacity: 1; }
+
+/* one mark of the rubric: its chip */
+.nb::before, .nb:hover::before { display: none; }
+
+/* the freshest news: the cover on the left, the headline and the first lines on the right */
+@media (min-width: 900px) {
+  .nb.is-lead { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr); align-items: stretch; }
+  .nb.is-lead .nb-banner { height: 100%; min-height: 17rem; }
+  .nb.is-lead .nb-body { display: flex; flex-direction: column; justify-content: center; gap: .75rem; padding: 1.5rem 1.75rem; }
+  .nb.is-lead .nb-foot { margin-top: auto; }
+}
+.nb.is-lead .nb-body > .nb-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: rgb(var(--ink)); text-shadow: none; font-size: clamp(1.6rem, 2.4vw, 2.1rem); line-height: 1.15; }
+.nb.is-lead .nb-body > .nb-title a { position: relative; z-index: 2; color: inherit; text-decoration: none; }
+.nb.is-lead .nb-body > .nb-title a:hover { text-decoration: underline; }
+.nw-react-say { margin-left: .35rem; font-size: .8125rem; font-weight: 700; }
+.nb-react .nw-react-plus { padding: 0 .65rem; }
+
+/* the page of a news: wider, a text made for reading */
+.nw-article-wrap, :root[data-ember='1'] .nw-article-wrap { max-width: 60rem; }
+.nw-article .nw-prose-lg { max-width: 68ch; font-family: var(--nw-read); font-size: 1.125rem; }
+.nw-article .nw-prose-lg .leading-snug { line-height: 1.75; }
+.nw-article .nw-prose-lg .leading-snug > div:first-child:not(.nw-h):not(.nw-li):not(.nw-quote) { font-size: 1.14em; line-height: 1.65; color: rgb(var(--ink)); }
+.nw-article .nw-prose-lg .nw-h { margin-top: 1.1em; padding-top: .8em; border-top: 1px solid rgb(var(--line)); line-height: 1.25; }
+.nw-article .nw-prose-lg .leading-snug > .nw-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.nw-article .nw-prose-lg .nw-li { margin: .15em 0; }
+.nw-article .nw-prose-lg .nw-li > span:first-child { color: rgb(var(--link)); font-weight: 800; }
+.nw-article .nw-prose-lg .nw-quote { margin: .7em 0; padding: .75em 1em; border-radius: 0 14px 14px 0; border-left-color: rgb(var(--brand)) !important; background: rgb(var(--brand) / .09); }
+.nw-stamp { font-weight: 700; color: rgb(var(--ink)); }
+/* no holes between the text, the reactions and the comments */
+.nw-article > .nw-article-in + .nw-article-in { padding-top: 0; }
+.nw-article-in { gap: 1.1rem; }
+.nw-article .cm-blank { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; padding: .9rem 1rem; }
+.nw-article .cm-blank a.btn { text-decoration: none; color: #fff; }
+.nw-prevnext:has(> span:empty) .nw-pn { grid-column: 1 / -1; text-align: left; }
+
+/* a serif needs room for its tails; the date tile never sits on the rubric of a low banner */
+:is(.nw-page, .nb) :is(.nb-title, .nw-cover-title), :root[data-ember='1'] .nw-page :is(.nb-title, .nw-cover-title) { line-height: 1.24; padding-bottom: .08em; }
+.nb:not(.nb-compact) .nb-banner { padding-top: 4.6rem; }
+/* the way in under empty comments: a real button (the page's buttons are drawn as links, this one must not be) */
+.nw-article .cm-blank a.btn { background: rgb(var(--brand)) !important; color: #fff !important; min-height: 40px; padding: 0 1.1rem; border-radius: 12px; text-decoration: none; }
+.nw-article .cm-blank a.btn::after { content: none; }
+/* the small cards of the related news and of the dense list: the same headline, one mark, the whole card is the link */
+.nw-item { position: relative; border-left: 0; }
+.nw-item::before { display: none; }
+.nw-item .nf-item-title { font-family: var(--nw-head, 'Literata Variable', Georgia, serif); font-weight: 700; line-height: 1.25; }
+.nw-item .nw-more { display: none; }
+.nw-item .nf-item-title a::after { content: ''; position: absolute; inset: 0; }
+.nw-item .nf-actions :is(a, button), .nw-item .nw-chips :is(a, button) { position: relative; z-index: 2; }
+/* a low banner grows with its headline, so the date tile stays free */
+.nb:not(.nb-compact):not(.is-lead) .nb-banner { height: auto; min-height: 10.5rem; }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/styles"
   cat > "$APP_DIR/core-frontend/src/styles/news.css" << '__COREGSM_EOF__'
