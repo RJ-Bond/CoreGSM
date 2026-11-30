@@ -5,7 +5,7 @@ import DigestSection from '../components/DigestSection';
 import { api, type SettingsInfo } from '../api';
 import { ChannelName, ChannelPicker } from '../components/ChannelPicker';
 import { AlertsArt } from '../components/Illustrations';
-import { AdminPage, ErrorLine, GoLink, IconBell, LoadError, Notice, PageHead, Section, Switch, ago, toast, usePoll } from '../ui';
+import { AdminPage, ErrorLine, IconBell, LoadError, PageHead, Section, Switch, ago, toast, usePoll } from '../ui';
 
 interface AlertsInfo {
   enabled: boolean;
@@ -133,6 +133,10 @@ function Queue({ recent }: { recent: AlertsInfo['recent'] }) {
   );
 }
 
+const ALERT_TABS = ['when', 'where', 'digest', 'history'] as const;
+type AlertTab = (typeof ALERT_TABS)[number];
+const TAB_KEY = 'coregsm_alerts_tab';
+
 /** Messages to a Discord channel when a game server stops answering and when it is back. */
 export default function AlertsPage() {
   useI18n();
@@ -141,6 +145,10 @@ export default function AlertsPage() {
   const [changing, setChanging] = useState(false);
   const [changingSys, setChangingSys] = useState(false);
   const [tokenSet, setTokenSet] = useState<boolean | null>(null);
+  // without a token nothing reaches Discord: say it once, clearly, and do not offer what cannot work
+  const off = tokenSet === false;
+  const [tab, setTab] = useState<AlertTab>(() => { try { const v = localStorage.getItem(TAB_KEY); return ALERT_TABS.find((x) => x === v) ?? 'when'; } catch { return 'when'; } });
+  const pick = (id: AlertTab) => { setTab(id); try { localStorage.setItem(TAB_KEY, id); } catch { /* not remembered */ } };
 
   const load = () => {
     api<SettingsInfo>('/settings').then((s) => setTokenSet(s.discordTokenSet)).catch(() => undefined);
@@ -168,128 +176,157 @@ export default function AlertsPage() {
           hint={t('al.hint')}
           help={<p>{t('al.help')}</p>}
         >
-          <button className="btn btn-soft" onClick={() => void test()} disabled={!info?.channelId}>{t('al.sendTest')}</button>
+          <button className="btn btn-soft" onClick={() => void test()} disabled={off || !info?.channelId}>{t('al.sendTest')}</button>
         </PageHead>
       )}
     >
       {error && !info ? <LoadError error={error} onRetry={() => void load()} /> : <ErrorLine text={error} />}
-      {tokenSet === false && (
-        <Notice action={<GoLink href="/admin/settings/bot">{t('al.noToken')}</GoLink>}>
-          {t('al.noTokenText')}
-        </Notice>
+      {off && (
+        <div className="panel flex flex-wrap items-center gap-x-5 gap-y-3 p-5" role="status">
+          <div className="min-w-0 flex-1 basis-72">
+            <h2 className="text-lg font-black">{t('al.off.title')}</h2>
+            <p className="mt-1 font-semibold text-mute">{t('al.off.text')}</p>
+          </div>
+          <a className="btn" href="/admin/settings/bot">{t('al.noToken')}</a>
+        </div>
       )}
 
-      {info && (
-        <Section>
-          <label className="flex cursor-pointer items-start gap-3">
-            <Switch className="mt-0.5" checked={info.enabled} onChange={(on) => void save({ enabled: on }, on ? t('al.on.done') : t('al.off.done'))} />
-            <span>
-              <span className="block font-extrabold">{t('al.enable')}</span>
-              <span className="block text-sm font-semibold text-mute">{t('al.enableText')}</span>
-            </span>
-          </label>
+      <div className="seg flex-wrap" role="group" aria-label={t('al.tabs')}>
+        {ALERT_TABS.map((id) => (
+          <button key={id} type="button" className="seg-item" aria-pressed={tab === id} onClick={() => pick(id)}>{t(`al.tab.${id}` as const)}</button>
+        ))}
+      </div>
 
-          <div>
-            <span className="label">{t('al.channel')}</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-black">{info.channelId ? (info.channelName ? `# ${info.channelName}${info.guildName ? ` · ${info.guildName}` : ''}` : <ChannelName id={info.channelId} />) : t('al.channel.none')}</span>
-              <button className="btn btn-soft btn-sm" onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{info.channelId ? t('al.change') : t('al.pick')}</button>
-            </div>
-            {changing && (
-              <div className="mt-3">
-                <ChannelPicker id="alerts-channel" value={info.channelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ channelId: v }, t('al.channel.saved')); setChanging(false); } }} />
-              </div>
-            )}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="alerts-after" className="label">{t('al.after')}</label>
-              <select id="alerts-after" className="input" value={info.afterMin} onChange={(e) => void save({ afterMin: Number(e.target.value) }, t('al.saved'))}>
-                {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{t('al.after.n', { n: m })}</option>)}
-              </select>
-              <p className="mt-1 text-sm font-semibold text-mute">{t('al.afterText')}</p>
-            </div>
-            <div>
-              <label htmlFor="alerts-mention" className="label">{t('al.mention')}</label>
-              <select id="alerts-mention" className="input" value={info.mention} onChange={(e) => void save({ mention: e.target.value as AlertsInfo['mention'] }, t('al.saved'))}>
-                <option value="none">{t('al.mention.none')}</option>
-                <option value="here">{t('al.mention.here')}</option>
-                <option value="everyone">@everyone</option>
-              </select>
-              <p className="mt-1 text-sm font-semibold text-mute">{t('al.mentionText')}</p>
-            </div>
-          </div>
-        </Section>
-      )}
-
-      {info && (
-        <Section title={t('al.sys.title')} description={t('al.sys.text')}>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-black">
-              {info.systemChannelId
-                ? (info.systemChannelName ? `# ${info.systemChannelName}${info.systemGuildName ? ` · ${info.systemGuildName}` : ''}` : <ChannelName id={info.systemChannelId} />)
-                : t('al.sys.none')}
-            </span>
-            <button className="btn btn-soft btn-sm" onClick={() => setChangingSys((v) => !v)} aria-expanded={changingSys}>{info.systemChannelId ? t('al.change') : t('al.pick')}</button>
-            {info.systemChannelId && <button className="btn-link text-sm" onClick={() => void save({ systemChannelId: '' }, t('al.sys.cleared'))}>{t('al.sys.clear')}</button>}
-          </div>
-          {changingSys && (
-            <div className="mt-3">
-              <ChannelPicker id="alerts-system-channel" value={info.systemChannelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ systemChannelId: v }, t('al.sys.saved')); setChangingSys(false); } }} />
-            </div>
-          )}
-        </Section>
-      )}
-
-      {info && (
-        <Section title={t('al.smart')} description={t('al.smartText')}>
-          {SMART.map((r) => (
-            <label key={r.key} className="flex cursor-pointer items-start gap-3">
-              <Switch className="mt-0.5" checked={!!info.smart?.[r.key]} disabled={!info.enabled} onChange={(on) => void save({ smart: { ...(info.smart ?? { low: false, ping: false, full: false }), [r.key]: on } }, on ? t('al.smart.on') : t('al.smart.off'))} />
+      <div className="space-y-5">
+        {tab === 'when' && (
+          <fieldset className="adm-off space-y-5" disabled={off}>
+        {info && (
+          <Section>
+            <label className="flex cursor-pointer items-start gap-3">
+              <Switch className="mt-0.5" checked={info.enabled} onChange={(on) => void save({ enabled: on }, on ? t('al.on.done') : t('al.off.done'))} />
               <span>
-                <span className="block font-extrabold">{t(r.title)}</span>
-                <span className="block text-sm font-semibold text-mute">{t(r.text)}</span>
+                <span className="block font-extrabold">{t('al.enable')}</span>
+                <span className="block text-sm font-semibold text-mute">{t('al.enableText')}</span>
               </span>
             </label>
-          ))}
-          {!info.enabled && <p className="text-sm font-semibold text-mute">{t('al.smart.first')}</p>}
-        </Section>
-      )}
 
-      {info && <KindCards info={info} />}
-
-      {info && <QuietHours info={info} save={save} />}
-
-      <AlertChannels />
-
-      <DigestSection alertsChannel={info?.channelId ?? ''} />
-
-      <Section title={t('al.recent')}>
-        {!info && <div className="skeleton h-14 rounded-ui-lg" aria-busy="true" aria-label={t('al.loading')} />}
-        {info && info.recent.length === 0 && (
-          <div className="fade-in flex flex-col items-center gap-1 py-2 text-center">
-            <AlertsArt />
-            <p className="font-extrabold">{t('al.none')}</p>
-            <p className="max-w-sm text-sm font-semibold text-mute">
-              {info.channelId ? t('al.none.ch') : t('al.none.noCh')}
-            </p>
-            {!info.channelId && <button className="btn mt-2" onClick={() => setChanging(true)}>{t('al.pick')}</button>}
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="alerts-after" className="label">{t('al.after')}</label>
+                <select id="alerts-after" className="input" value={info.afterMin} onChange={(e) => void save({ afterMin: Number(e.target.value) }, t('al.saved'))}>
+                  {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{t('al.after.n', { n: m })}</option>)}
+                </select>
+                <p className="mt-1 text-sm font-semibold text-mute">{t('al.afterText')}</p>
+              </div>
+              <div>
+                <label htmlFor="alerts-mention" className="label">{t('al.mention')}</label>
+                <select id="alerts-mention" className="input" value={info.mention} onChange={(e) => void save({ mention: e.target.value as AlertsInfo['mention'] }, t('al.saved'))}>
+                  <option value="none">{t('al.mention.none')}</option>
+                  <option value="here">{t('al.mention.here')}</option>
+                  <option value="everyone">@everyone</option>
+                </select>
+                <p className="mt-1 text-sm font-semibold text-mute">{t('al.mentionText')}</p>
+              </div>
+            </div>
+          </Section>
         )}
-        {info && info.recent.length > 0 && <Queue recent={info.recent} />}
-        <ul className="divide-y divide-line">
-          {info && [...info.recent].sort((a, b) => Number(b.status === 'error') - Number(a.status === 'error')).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-              <span className={`pill ${kindOf(r.kind).cls}`}>{t(kindOf(r.kind).label)}</span>
-              <span className="min-w-0 flex-1 truncate font-bold">{r.serverName}</span>
-              {r.status === 'sent' && <span className="text-sm font-semibold text-mute">{t('al.sent', { ago: ago(r.sentAt) })}</span>}
-              {(r.status === 'queued' || r.status === 'sending') && <span className="text-sm font-semibold text-warn">{t('al.waits')}</span>}
-              {r.status === 'error' && <span className="text-sm font-bold text-bad" title={r.error ?? ''}>{t('al.failed', { e: r.error ?? '' })}</span>}
-            </li>
-          ))}
-        </ul>
-      </Section>
+
+        {info && (
+          <Section title={t('al.smart')} description={t('al.smartText')}>
+            {SMART.map((r) => (
+              <label key={r.key} className="flex cursor-pointer items-start gap-3">
+                <Switch className="mt-0.5" checked={!!info.smart?.[r.key]} disabled={!info.enabled} onChange={(on) => void save({ smart: { ...(info.smart ?? { low: false, ping: false, full: false }), [r.key]: on } }, on ? t('al.smart.on') : t('al.smart.off'))} />
+                <span>
+                  <span className="block font-extrabold">{t(r.title)}</span>
+                  <span className="block text-sm font-semibold text-mute">{t(r.text)}</span>
+                </span>
+              </label>
+            ))}
+            {!info.enabled && <p className="text-sm font-semibold text-mute">{t('al.smart.first')}</p>}
+          </Section>
+        )}
+
+        {info && <QuietHours info={info} save={save} />}
+          </fieldset>
+        )}
+        {tab === 'where' && (
+          <>
+          <fieldset className="adm-off space-y-5" disabled={off}>
+        {info && (
+          <Section>
+            <div>
+              <span className="label">{t('al.channel')}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-black">{info.channelId ? (info.channelName ? `# ${info.channelName}${info.guildName ? ` · ${info.guildName}` : ''}` : <ChannelName id={info.channelId} />) : t('al.channel.none')}</span>
+                <button className="btn btn-soft btn-sm" onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{info.channelId ? t('al.change') : t('al.pick')}</button>
+              </div>
+              {changing && (
+                <div className="mt-3">
+                  <ChannelPicker id="alerts-channel" value={info.channelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ channelId: v }, t('al.channel.saved')); setChanging(false); } }} />
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {info && (
+          <Section title={t('al.sys.title')} description={t('al.sys.text')}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-black">
+                {info.systemChannelId
+                  ? (info.systemChannelName ? `# ${info.systemChannelName}${info.systemGuildName ? ` · ${info.systemGuildName}` : ''}` : <ChannelName id={info.systemChannelId} />)
+                  : t('al.sys.none')}
+              </span>
+              <button className="btn btn-soft btn-sm" onClick={() => setChangingSys((v) => !v)} aria-expanded={changingSys}>{info.systemChannelId ? t('al.change') : t('al.pick')}</button>
+              {info.systemChannelId && <button className="btn-link text-sm" onClick={() => void save({ systemChannelId: '' }, t('al.sys.cleared'))}>{t('al.sys.clear')}</button>}
+            </div>
+            {changingSys && (
+              <div className="mt-3">
+                <ChannelPicker id="alerts-system-channel" value={info.systemChannelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ systemChannelId: v }, t('al.sys.saved')); setChangingSys(false); } }} />
+              </div>
+            )}
+          </Section>
+        )}
+
+        {info && <KindCards info={info} />}
+          </fieldset>
+            {/* webhooks and mail work without the bot */}
+            <AlertChannels />
+          </>
+        )}
+        {tab === 'digest' && (
+          <fieldset className="adm-off" disabled={off}>
+            <DigestSection alertsChannel={info?.channelId ?? ''} />
+          </fieldset>
+        )}
+        {tab === 'history' && (
+        <Section title={t('al.recent')}>
+          {!info && <div className="skeleton h-14 rounded-ui-lg" aria-busy="true" aria-label={t('al.loading')} />}
+          {info && info.recent.length === 0 && (
+            <div className="fade-in flex flex-col items-center gap-1 py-2 text-center">
+              <AlertsArt />
+              <p className="font-extrabold">{t('al.none')}</p>
+              <p className="max-w-sm text-sm font-semibold text-mute">
+                {info.channelId ? t('al.none.ch') : t('al.none.noCh')}
+              </p>
+              {!info.channelId && !off && <button className="btn mt-2" onClick={() => { pick('where'); setChanging(true); }}>{t('al.pick')}</button>}
+            </div>
+          )}
+          {info && info.recent.length > 0 && <Queue recent={info.recent} />}
+          <ul className="divide-y divide-line">
+            {info && [...info.recent].sort((a, b) => Number(b.status === 'error') - Number(a.status === 'error')).map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                <span className={`pill ${kindOf(r.kind).cls}`}>{t(kindOf(r.kind).label)}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{r.serverName}</span>
+                {r.status === 'sent' && <span className="text-sm font-semibold text-mute">{t('al.sent', { ago: ago(r.sentAt) })}</span>}
+                {(r.status === 'queued' || r.status === 'sending') && <span className="text-sm font-semibold text-warn">{t('al.waits')}</span>}
+                {r.status === 'error' && <span className="text-sm font-bold text-bad" title={r.error ?? ''}>{t('al.failed', { e: r.error ?? '' })}</span>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+        )}
+      </div>
     </AdminPage>
   );
 }

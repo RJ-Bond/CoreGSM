@@ -265,3 +265,7 @@ html[data-page='admin'] .map-bg { opacity: .35; }
 .adm-card-dot.is-off { background: rgb(var(--bad)); }
 .adm-card-dot.is-lag { background: rgb(var(--warn)); }
 .adm-card-dot.is-maint { background: rgb(var(--link)); }
+
+/* a part of a page that cannot work yet (no token of the bot): seen, but plainly off */
+.adm-off { min-width: 0; margin: 0; padding: 0; border: 0; }
+.adm-off:disabled { opacity: .55; }

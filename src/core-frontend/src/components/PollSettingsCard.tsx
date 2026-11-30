@@ -67,6 +67,29 @@ export default function PollSettingsCard() {
       title={t('d2.poll.title')}
       description={t('d2.poll.desc')}
       actions={<SaveBadge status={auto.status} error={auto.error} retry={auto.retry} />}
+      advanced={
+        <div>
+          <div className="label">{t('poll.rule.title')}</div>
+          <div className="flex flex-wrap items-center gap-2 font-bold">
+            <label htmlFor="poll-n" className="sr-only">{t('poll.rule.nAria')}</label>
+            <input id="poll-n" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="N" value={failN} onChange={(e) => setFailN(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
+            <span>{t('poll.rule.of')}</span>
+            <label htmlFor="poll-m" className="sr-only">{t('poll.rule.mAria')}</label>
+            <input id="poll-m" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="M" value={failM} onChange={(e) => setFailM(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
+            <span className="text-mute">{t('poll.rule.last')}</span>
+          </div>
+          <p id="poll-rule-hint" className="mt-1.5 text-sm font-semibold text-mute">
+            {t('poll.rule.hint', { rule: ruleText(value.failN, value.failM, value.failThreshold || 1) })}
+          </p>
+          <label className="mt-3 flex items-start gap-3 font-bold">
+            <Switch checked={veto} onChange={setVeto} className="mt-0.5" />
+            <span>
+              {t('poll.rule.veto')}
+              <span className="block text-sm font-semibold text-mute">{t('poll.rule.vetoText')}</span>
+            </span>
+          </label>
+        </div>
+      }
     >
       <div className="grid gap-4 min-[520px]:grid-cols-2">
         <div>
@@ -99,27 +122,6 @@ export default function PollSettingsCard() {
             {t('d2.poll.concHint', { a: CONC_MIN, b: CONC_MAX })}
           </p>
         </div>
-      </div>
-      <div>
-        <div className="label">{t('poll.rule.title')}</div>
-        <div className="flex flex-wrap items-center gap-2 font-bold">
-          <label htmlFor="poll-n" className="sr-only">{t('poll.rule.nAria')}</label>
-          <input id="poll-n" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="N" value={failN} onChange={(e) => setFailN(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
-          <span>{t('poll.rule.of')}</span>
-          <label htmlFor="poll-m" className="sr-only">{t('poll.rule.mAria')}</label>
-          <input id="poll-m" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="M" value={failM} onChange={(e) => setFailM(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
-          <span className="text-mute">{t('poll.rule.last')}</span>
-        </div>
-        <p id="poll-rule-hint" className="mt-1.5 text-sm font-semibold text-mute">
-          {t('poll.rule.hint', { rule: ruleText(value.failN, value.failM, value.failThreshold || 1) })}
-        </p>
-        <label className="mt-3 flex items-start gap-3 font-bold">
-          <Switch checked={veto} onChange={setVeto} className="mt-0.5" />
-          <span>
-            {t('poll.rule.veto')}
-            <span className="block text-sm font-semibold text-mute">{t('poll.rule.vetoText')}</span>
-          </span>
-        </label>
       </div>
       <FieldError id="poll-err" text={err && (value.failThreshold !== srv.failThreshold || value.concurrency !== srv.concurrency || value.failN !== (srv.failN ?? null) || value.failM !== (srv.failM ?? null)) ? err : undefined} />
 

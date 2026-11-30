@@ -153,25 +153,31 @@ export function BotCard() {
       <FieldError id="set-token-err" text={tokenWarn} />
       </div>
 
-      <Field label={t('d2.bot.proxy')}>
-        <ProxyField
-          id="set-proxy"
-          value={clearProxy ? '' : proxy}
-          type={proxyType}
-          onChange={setProxy}
-          onType={setProxyType}
-          disabled={clearProxy}
-          placeholder={info?.proxyUrl ? t('d2.bot.proxyNow', { url: info.proxyUrl }) : undefined}
-        />
-      </Field>
-      <FieldError id="set-proxy-err" text={proxyWarn} />
-      {info?.proxyUrl && (
-        <label className="flex items-center gap-2 text-sm font-bold text-mute">
-          <input type="checkbox" className="h-4 w-4 accent-brand" checked={clearProxy} onChange={(e) => setClearProxy(e.target.checked)} />
-          {t('d2.bot.proxyOff')}
-        </label>
-      )}
-      <p className="text-sm font-semibold text-mute">{t('d2.bot.proxyNote')}</p>
+      {/* a proxy is rarely needed: folded unless one is in use */}
+      <details className="adm-adv" open={info?.proxyUrl ? true : undefined}>
+        <summary>{t('d2.bot.proxy')}</summary>
+        <div className="space-y-3.5 pt-3">
+          <Field label={t('d2.bot.proxy')}>
+            <ProxyField
+              id="set-proxy"
+              value={clearProxy ? '' : proxy}
+              type={proxyType}
+              onChange={setProxy}
+              onType={setProxyType}
+              disabled={clearProxy}
+              placeholder={info?.proxyUrl ? t('d2.bot.proxyNow', { url: info.proxyUrl }) : undefined}
+            />
+          </Field>
+          <FieldError id="set-proxy-err" text={proxyWarn} />
+          {info?.proxyUrl && (
+            <label className="flex items-center gap-2 text-sm font-bold text-mute">
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={clearProxy} onChange={(e) => setClearProxy(e.target.checked)} />
+              {t('d2.bot.proxyOff')}
+            </label>
+          )}
+          <p className="text-sm font-semibold text-mute">{t('d2.bot.proxyNote')}</p>
+        </div>
+      </details>
 
       <div className="space-y-3 rounded-ui-lg bg-soft p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

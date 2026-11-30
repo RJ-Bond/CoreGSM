@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="b8bf8175a7cc"
+COREGSM_BUILD="1f5b55ebf893"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.4"
+COREGSM_VERSION="1.3.5"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -128327,34 +128327,40 @@ export default function CustomGamesCard() {
   };
 
   return (
-    <Section title={t('cg.title')}>
-      <p className="mb-3 text-sm font-semibold text-mute">{t('cg.help')}</p>
-      {data.items.length > 0 && (
-        <ul className="mb-3 divide-y divide-line">
-          {data.items.map((it) => (
-            <li key={it.file} className="flex items-start justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <div className="font-black">{it.profile ? `${it.profile.label} · ${it.profile.id}` : it.file}</div>
-                {it.errors.map((m, i) => <p key={i} className="text-sm font-semibold text-bad">{m}</p>)}
-              </div>
-              {it.profile && <button type="button" className="btn-link text-bad" onClick={() => void remove(it.profile!.id)}>{t('cg.remove')}</button>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <label htmlFor="cg-text" className="label">{t('cg.file')}</label>
-      <textarea id="cg-text" className="input min-h-40 font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder={JSON.stringify(data.template, null, 2)} />
-      {errors.length > 0 && (
-        <ul className="mt-2 space-y-1" role="alert">
-          {errors.map((m, i) => <li key={i} className="text-sm font-bold text-bad">{m}</li>)}
-        </ul>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button type="button" loading={busy} disabled={!text.trim()} onClick={() => void save()}>{t('cg.add')}</Button>
-        <button type="button" className="btn-link" onClick={() => setText(JSON.stringify(data.template, null, 2))}>{t('cg.template')}</button>
-      </div>
-      <p className="mt-2 text-sm font-semibold text-mute">{t('cg.note')}</p>
-    </Section>
+    <Section
+      title={t('cg.title')}
+      description={data.items.length > 0 ? t('cg.count', { n: data.items.length }) : undefined}
+      advanced={
+        <div>
+          <p className="mb-3 text-sm font-semibold text-mute">{t('cg.help')}</p>
+          {data.items.length > 0 && (
+            <ul className="mb-3 divide-y divide-line">
+              {data.items.map((it) => (
+                <li key={it.file} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="font-black">{it.profile ? `${it.profile.label} · ${it.profile.id}` : it.file}</div>
+                    {it.errors.map((m, i) => <p key={i} className="text-sm font-semibold text-bad">{m}</p>)}
+                  </div>
+                  {it.profile && <button type="button" className="btn-link text-bad" onClick={() => void remove(it.profile!.id)}>{t('cg.remove')}</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="cg-text" className="label">{t('cg.file')}</label>
+          <textarea id="cg-text" className="input min-h-40 font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder={JSON.stringify(data.template, null, 2)} />
+          {errors.length > 0 && (
+            <ul className="mt-2 space-y-1" role="alert">
+              {errors.map((m, i) => <li key={i} className="text-sm font-bold text-bad">{m}</li>)}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button type="button" loading={busy} disabled={!text.trim()} onClick={() => void save()}>{t('cg.add')}</Button>
+            <button type="button" className="btn-link" onClick={() => setText(JSON.stringify(data.template, null, 2))}>{t('cg.template')}</button>
+          </div>
+          <p className="mt-2 text-sm font-semibold text-mute">{t('cg.note')}</p>
+        </div>
+      }
+    />
   );
 }
 __COREGSM_EOF__
@@ -131562,6 +131568,29 @@ export default function PollSettingsCard() {
       title={t('d2.poll.title')}
       description={t('d2.poll.desc')}
       actions={<SaveBadge status={auto.status} error={auto.error} retry={auto.retry} />}
+      advanced={
+        <div>
+          <div className="label">{t('poll.rule.title')}</div>
+          <div className="flex flex-wrap items-center gap-2 font-bold">
+            <label htmlFor="poll-n" className="sr-only">{t('poll.rule.nAria')}</label>
+            <input id="poll-n" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="N" value={failN} onChange={(e) => setFailN(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
+            <span>{t('poll.rule.of')}</span>
+            <label htmlFor="poll-m" className="sr-only">{t('poll.rule.mAria')}</label>
+            <input id="poll-m" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="M" value={failM} onChange={(e) => setFailM(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
+            <span className="text-mute">{t('poll.rule.last')}</span>
+          </div>
+          <p id="poll-rule-hint" className="mt-1.5 text-sm font-semibold text-mute">
+            {t('poll.rule.hint', { rule: ruleText(value.failN, value.failM, value.failThreshold || 1) })}
+          </p>
+          <label className="mt-3 flex items-start gap-3 font-bold">
+            <Switch checked={veto} onChange={setVeto} className="mt-0.5" />
+            <span>
+              {t('poll.rule.veto')}
+              <span className="block text-sm font-semibold text-mute">{t('poll.rule.vetoText')}</span>
+            </span>
+          </label>
+        </div>
+      }
     >
       <div className="grid gap-4 min-[520px]:grid-cols-2">
         <div>
@@ -131594,27 +131623,6 @@ export default function PollSettingsCard() {
             {t('d2.poll.concHint', { a: CONC_MIN, b: CONC_MAX })}
           </p>
         </div>
-      </div>
-      <div>
-        <div className="label">{t('poll.rule.title')}</div>
-        <div className="flex flex-wrap items-center gap-2 font-bold">
-          <label htmlFor="poll-n" className="sr-only">{t('poll.rule.nAria')}</label>
-          <input id="poll-n" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="N" value={failN} onChange={(e) => setFailN(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
-          <span>{t('poll.rule.of')}</span>
-          <label htmlFor="poll-m" className="sr-only">{t('poll.rule.mAria')}</label>
-          <input id="poll-m" className="input w-24" type="number" inputMode="numeric" min={1} max={WINDOW_MAX} placeholder="M" value={failM} onChange={(e) => setFailM(e.target.value)} onBlur={auto.flush} aria-describedby="poll-rule-hint" />
-          <span className="text-mute">{t('poll.rule.last')}</span>
-        </div>
-        <p id="poll-rule-hint" className="mt-1.5 text-sm font-semibold text-mute">
-          {t('poll.rule.hint', { rule: ruleText(value.failN, value.failM, value.failThreshold || 1) })}
-        </p>
-        <label className="mt-3 flex items-start gap-3 font-bold">
-          <Switch checked={veto} onChange={setVeto} className="mt-0.5" />
-          <span>
-            {t('poll.rule.veto')}
-            <span className="block text-sm font-semibold text-mute">{t('poll.rule.vetoText')}</span>
-          </span>
-        </label>
       </div>
       <FieldError id="poll-err" text={err && (value.failThreshold !== srv.failThreshold || value.concurrency !== srv.concurrency || value.failN !== (srv.failN ?? null) || value.failM !== (srv.failM ?? null)) ? err : undefined} />
 
@@ -154989,6 +154997,16 @@ const en: Record<keyof typeof ru, string> = {
   'al.hint': 'The bot posts to the chosen channel when a game server stops answering and tells when it is back.',
   'al.help': 'Outages shorter than the chosen time send nothing. @here or @everyone is used only when a server goes down. You can send a test message before turning it on.',
   'al.sendTest': 'Send a test message',
+  'al.tabs': 'Sections of the alerts',
+  'al.tab.when': 'When to write',
+  'al.tab.where': 'Where',
+  'al.tab.digest': 'Weekly digest',
+  'al.tab.history': 'History',
+  'al.off.title': 'Connect the bot first',
+  'al.off.text': 'While the bot has no token nothing reaches Discord, so the settings below are off. Webhooks and mail on the «Where» tab work without the bot.',
+  'gn.fresh.noServer': 'No server the plugin exists for yet',
+  'gn.fresh.noServerText': 'The CoreGSM plugin runs on V Rising servers. Add one and the steps to connect it appear here.',
+  'cg.count': 'Own games added: {n}',
   'al.noToken': 'Set the bot token',
   'al.noTokenText': 'Alerts will not arrive: the bot has no token and is not connected to Discord.',
   'al.on.done': 'Alerts on',
@@ -160695,6 +160713,16 @@ const ru = {
   'al.hint': 'Бот сам напишет в выбранный канал, если игровой сервер перестал отвечать, и сообщит, когда он вернулся.',
   'al.help': 'Короткие сбои короче выбранного времени сообщений не вызывают. Упоминание @here или @everyone срабатывает только при падении. Перед включением можно отправить тестовое сообщение.',
   'al.sendTest': 'Отправить тестовое сообщение',
+  'al.tabs': 'Разделы оповещений',
+  'al.tab.when': 'Когда писать',
+  'al.tab.where': 'Куда',
+  'al.tab.digest': 'Итоги недели',
+  'al.tab.history': 'История',
+  'al.off.title': 'Сначала подключите бота',
+  'al.off.text': 'Пока у бота нет токена, сообщения в Discord не уйдут, поэтому настройки ниже выключены. Вебхуки и почта на вкладке «Куда» работают и без бота.',
+  'gn.fresh.noServer': 'Пока нет сервера, для которого есть плагин',
+  'gn.fresh.noServerText': 'Плагин CoreGSM работает на серверах V Rising. Добавьте такой сервер, и здесь появятся шаги подключения.',
+  'cg.count': 'Добавлено своих игр: {n}',
   'al.noToken': 'Указать токен бота',
   'al.noTokenText': 'Оповещения не дойдут: у бота нет токена, он не подключён к Discord.',
   'al.on.done': 'Оповещения включены',
@@ -166007,7 +166035,7 @@ import DigestSection from '../components/DigestSection';
 import { api, type SettingsInfo } from '../api';
 import { ChannelName, ChannelPicker } from '../components/ChannelPicker';
 import { AlertsArt } from '../components/Illustrations';
-import { AdminPage, ErrorLine, GoLink, IconBell, LoadError, Notice, PageHead, Section, Switch, ago, toast, usePoll } from '../ui';
+import { AdminPage, ErrorLine, IconBell, LoadError, PageHead, Section, Switch, ago, toast, usePoll } from '../ui';
 
 interface AlertsInfo {
   enabled: boolean;
@@ -166135,6 +166163,10 @@ function Queue({ recent }: { recent: AlertsInfo['recent'] }) {
   );
 }
 
+const ALERT_TABS = ['when', 'where', 'digest', 'history'] as const;
+type AlertTab = (typeof ALERT_TABS)[number];
+const TAB_KEY = 'coregsm_alerts_tab';
+
 /** Messages to a Discord channel when a game server stops answering and when it is back. */
 export default function AlertsPage() {
   useI18n();
@@ -166143,6 +166175,10 @@ export default function AlertsPage() {
   const [changing, setChanging] = useState(false);
   const [changingSys, setChangingSys] = useState(false);
   const [tokenSet, setTokenSet] = useState<boolean | null>(null);
+  // without a token nothing reaches Discord: say it once, clearly, and do not offer what cannot work
+  const off = tokenSet === false;
+  const [tab, setTab] = useState<AlertTab>(() => { try { const v = localStorage.getItem(TAB_KEY); return ALERT_TABS.find((x) => x === v) ?? 'when'; } catch { return 'when'; } });
+  const pick = (id: AlertTab) => { setTab(id); try { localStorage.setItem(TAB_KEY, id); } catch { /* not remembered */ } };
 
   const load = () => {
     api<SettingsInfo>('/settings').then((s) => setTokenSet(s.discordTokenSet)).catch(() => undefined);
@@ -166170,128 +166206,157 @@ export default function AlertsPage() {
           hint={t('al.hint')}
           help={<p>{t('al.help')}</p>}
         >
-          <button className="btn btn-soft" onClick={() => void test()} disabled={!info?.channelId}>{t('al.sendTest')}</button>
+          <button className="btn btn-soft" onClick={() => void test()} disabled={off || !info?.channelId}>{t('al.sendTest')}</button>
         </PageHead>
       )}
     >
       {error && !info ? <LoadError error={error} onRetry={() => void load()} /> : <ErrorLine text={error} />}
-      {tokenSet === false && (
-        <Notice action={<GoLink href="/admin/settings/bot">{t('al.noToken')}</GoLink>}>
-          {t('al.noTokenText')}
-        </Notice>
+      {off && (
+        <div className="panel flex flex-wrap items-center gap-x-5 gap-y-3 p-5" role="status">
+          <div className="min-w-0 flex-1 basis-72">
+            <h2 className="text-lg font-black">{t('al.off.title')}</h2>
+            <p className="mt-1 font-semibold text-mute">{t('al.off.text')}</p>
+          </div>
+          <a className="btn" href="/admin/settings/bot">{t('al.noToken')}</a>
+        </div>
       )}
 
-      {info && (
-        <Section>
-          <label className="flex cursor-pointer items-start gap-3">
-            <Switch className="mt-0.5" checked={info.enabled} onChange={(on) => void save({ enabled: on }, on ? t('al.on.done') : t('al.off.done'))} />
-            <span>
-              <span className="block font-extrabold">{t('al.enable')}</span>
-              <span className="block text-sm font-semibold text-mute">{t('al.enableText')}</span>
-            </span>
-          </label>
+      <div className="seg flex-wrap" role="group" aria-label={t('al.tabs')}>
+        {ALERT_TABS.map((id) => (
+          <button key={id} type="button" className="seg-item" aria-pressed={tab === id} onClick={() => pick(id)}>{t(`al.tab.${id}` as const)}</button>
+        ))}
+      </div>
 
-          <div>
-            <span className="label">{t('al.channel')}</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-black">{info.channelId ? (info.channelName ? `# ${info.channelName}${info.guildName ? ` · ${info.guildName}` : ''}` : <ChannelName id={info.channelId} />) : t('al.channel.none')}</span>
-              <button className="btn btn-soft btn-sm" onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{info.channelId ? t('al.change') : t('al.pick')}</button>
-            </div>
-            {changing && (
-              <div className="mt-3">
-                <ChannelPicker id="alerts-channel" value={info.channelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ channelId: v }, t('al.channel.saved')); setChanging(false); } }} />
-              </div>
-            )}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="alerts-after" className="label">{t('al.after')}</label>
-              <select id="alerts-after" className="input" value={info.afterMin} onChange={(e) => void save({ afterMin: Number(e.target.value) }, t('al.saved'))}>
-                {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{t('al.after.n', { n: m })}</option>)}
-              </select>
-              <p className="mt-1 text-sm font-semibold text-mute">{t('al.afterText')}</p>
-            </div>
-            <div>
-              <label htmlFor="alerts-mention" className="label">{t('al.mention')}</label>
-              <select id="alerts-mention" className="input" value={info.mention} onChange={(e) => void save({ mention: e.target.value as AlertsInfo['mention'] }, t('al.saved'))}>
-                <option value="none">{t('al.mention.none')}</option>
-                <option value="here">{t('al.mention.here')}</option>
-                <option value="everyone">@everyone</option>
-              </select>
-              <p className="mt-1 text-sm font-semibold text-mute">{t('al.mentionText')}</p>
-            </div>
-          </div>
-        </Section>
-      )}
-
-      {info && (
-        <Section title={t('al.sys.title')} description={t('al.sys.text')}>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-black">
-              {info.systemChannelId
-                ? (info.systemChannelName ? `# ${info.systemChannelName}${info.systemGuildName ? ` · ${info.systemGuildName}` : ''}` : <ChannelName id={info.systemChannelId} />)
-                : t('al.sys.none')}
-            </span>
-            <button className="btn btn-soft btn-sm" onClick={() => setChangingSys((v) => !v)} aria-expanded={changingSys}>{info.systemChannelId ? t('al.change') : t('al.pick')}</button>
-            {info.systemChannelId && <button className="btn-link text-sm" onClick={() => void save({ systemChannelId: '' }, t('al.sys.cleared'))}>{t('al.sys.clear')}</button>}
-          </div>
-          {changingSys && (
-            <div className="mt-3">
-              <ChannelPicker id="alerts-system-channel" value={info.systemChannelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ systemChannelId: v }, t('al.sys.saved')); setChangingSys(false); } }} />
-            </div>
-          )}
-        </Section>
-      )}
-
-      {info && (
-        <Section title={t('al.smart')} description={t('al.smartText')}>
-          {SMART.map((r) => (
-            <label key={r.key} className="flex cursor-pointer items-start gap-3">
-              <Switch className="mt-0.5" checked={!!info.smart?.[r.key]} disabled={!info.enabled} onChange={(on) => void save({ smart: { ...(info.smart ?? { low: false, ping: false, full: false }), [r.key]: on } }, on ? t('al.smart.on') : t('al.smart.off'))} />
+      <div className="space-y-5">
+        {tab === 'when' && (
+          <fieldset className="adm-off space-y-5" disabled={off}>
+        {info && (
+          <Section>
+            <label className="flex cursor-pointer items-start gap-3">
+              <Switch className="mt-0.5" checked={info.enabled} onChange={(on) => void save({ enabled: on }, on ? t('al.on.done') : t('al.off.done'))} />
               <span>
-                <span className="block font-extrabold">{t(r.title)}</span>
-                <span className="block text-sm font-semibold text-mute">{t(r.text)}</span>
+                <span className="block font-extrabold">{t('al.enable')}</span>
+                <span className="block text-sm font-semibold text-mute">{t('al.enableText')}</span>
               </span>
             </label>
-          ))}
-          {!info.enabled && <p className="text-sm font-semibold text-mute">{t('al.smart.first')}</p>}
-        </Section>
-      )}
 
-      {info && <KindCards info={info} />}
-
-      {info && <QuietHours info={info} save={save} />}
-
-      <AlertChannels />
-
-      <DigestSection alertsChannel={info?.channelId ?? ''} />
-
-      <Section title={t('al.recent')}>
-        {!info && <div className="skeleton h-14 rounded-ui-lg" aria-busy="true" aria-label={t('al.loading')} />}
-        {info && info.recent.length === 0 && (
-          <div className="fade-in flex flex-col items-center gap-1 py-2 text-center">
-            <AlertsArt />
-            <p className="font-extrabold">{t('al.none')}</p>
-            <p className="max-w-sm text-sm font-semibold text-mute">
-              {info.channelId ? t('al.none.ch') : t('al.none.noCh')}
-            </p>
-            {!info.channelId && <button className="btn mt-2" onClick={() => setChanging(true)}>{t('al.pick')}</button>}
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="alerts-after" className="label">{t('al.after')}</label>
+                <select id="alerts-after" className="input" value={info.afterMin} onChange={(e) => void save({ afterMin: Number(e.target.value) }, t('al.saved'))}>
+                  {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{t('al.after.n', { n: m })}</option>)}
+                </select>
+                <p className="mt-1 text-sm font-semibold text-mute">{t('al.afterText')}</p>
+              </div>
+              <div>
+                <label htmlFor="alerts-mention" className="label">{t('al.mention')}</label>
+                <select id="alerts-mention" className="input" value={info.mention} onChange={(e) => void save({ mention: e.target.value as AlertsInfo['mention'] }, t('al.saved'))}>
+                  <option value="none">{t('al.mention.none')}</option>
+                  <option value="here">{t('al.mention.here')}</option>
+                  <option value="everyone">@everyone</option>
+                </select>
+                <p className="mt-1 text-sm font-semibold text-mute">{t('al.mentionText')}</p>
+              </div>
+            </div>
+          </Section>
         )}
-        {info && info.recent.length > 0 && <Queue recent={info.recent} />}
-        <ul className="divide-y divide-line">
-          {info && [...info.recent].sort((a, b) => Number(b.status === 'error') - Number(a.status === 'error')).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-              <span className={`pill ${kindOf(r.kind).cls}`}>{t(kindOf(r.kind).label)}</span>
-              <span className="min-w-0 flex-1 truncate font-bold">{r.serverName}</span>
-              {r.status === 'sent' && <span className="text-sm font-semibold text-mute">{t('al.sent', { ago: ago(r.sentAt) })}</span>}
-              {(r.status === 'queued' || r.status === 'sending') && <span className="text-sm font-semibold text-warn">{t('al.waits')}</span>}
-              {r.status === 'error' && <span className="text-sm font-bold text-bad" title={r.error ?? ''}>{t('al.failed', { e: r.error ?? '' })}</span>}
-            </li>
-          ))}
-        </ul>
-      </Section>
+
+        {info && (
+          <Section title={t('al.smart')} description={t('al.smartText')}>
+            {SMART.map((r) => (
+              <label key={r.key} className="flex cursor-pointer items-start gap-3">
+                <Switch className="mt-0.5" checked={!!info.smart?.[r.key]} disabled={!info.enabled} onChange={(on) => void save({ smart: { ...(info.smart ?? { low: false, ping: false, full: false }), [r.key]: on } }, on ? t('al.smart.on') : t('al.smart.off'))} />
+                <span>
+                  <span className="block font-extrabold">{t(r.title)}</span>
+                  <span className="block text-sm font-semibold text-mute">{t(r.text)}</span>
+                </span>
+              </label>
+            ))}
+            {!info.enabled && <p className="text-sm font-semibold text-mute">{t('al.smart.first')}</p>}
+          </Section>
+        )}
+
+        {info && <QuietHours info={info} save={save} />}
+          </fieldset>
+        )}
+        {tab === 'where' && (
+          <>
+          <fieldset className="adm-off space-y-5" disabled={off}>
+        {info && (
+          <Section>
+            <div>
+              <span className="label">{t('al.channel')}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-black">{info.channelId ? (info.channelName ? `# ${info.channelName}${info.guildName ? ` · ${info.guildName}` : ''}` : <ChannelName id={info.channelId} />) : t('al.channel.none')}</span>
+                <button className="btn btn-soft btn-sm" onClick={() => setChanging((v) => !v)} aria-expanded={changing}>{info.channelId ? t('al.change') : t('al.pick')}</button>
+              </div>
+              {changing && (
+                <div className="mt-3">
+                  <ChannelPicker id="alerts-channel" value={info.channelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ channelId: v }, t('al.channel.saved')); setChanging(false); } }} />
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {info && (
+          <Section title={t('al.sys.title')} description={t('al.sys.text')}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-black">
+                {info.systemChannelId
+                  ? (info.systemChannelName ? `# ${info.systemChannelName}${info.systemGuildName ? ` · ${info.systemGuildName}` : ''}` : <ChannelName id={info.systemChannelId} />)
+                  : t('al.sys.none')}
+              </span>
+              <button className="btn btn-soft btn-sm" onClick={() => setChangingSys((v) => !v)} aria-expanded={changingSys}>{info.systemChannelId ? t('al.change') : t('al.pick')}</button>
+              {info.systemChannelId && <button className="btn-link text-sm" onClick={() => void save({ systemChannelId: '' }, t('al.sys.cleared'))}>{t('al.sys.clear')}</button>}
+            </div>
+            {changingSys && (
+              <div className="mt-3">
+                <ChannelPicker id="alerts-system-channel" value={info.systemChannelId} onChange={(v) => { if (/^\d{15,25}$/.test(v)) { void save({ systemChannelId: v }, t('al.sys.saved')); setChangingSys(false); } }} />
+              </div>
+            )}
+          </Section>
+        )}
+
+        {info && <KindCards info={info} />}
+          </fieldset>
+            {/* webhooks and mail work without the bot */}
+            <AlertChannels />
+          </>
+        )}
+        {tab === 'digest' && (
+          <fieldset className="adm-off" disabled={off}>
+            <DigestSection alertsChannel={info?.channelId ?? ''} />
+          </fieldset>
+        )}
+        {tab === 'history' && (
+        <Section title={t('al.recent')}>
+          {!info && <div className="skeleton h-14 rounded-ui-lg" aria-busy="true" aria-label={t('al.loading')} />}
+          {info && info.recent.length === 0 && (
+            <div className="fade-in flex flex-col items-center gap-1 py-2 text-center">
+              <AlertsArt />
+              <p className="font-extrabold">{t('al.none')}</p>
+              <p className="max-w-sm text-sm font-semibold text-mute">
+                {info.channelId ? t('al.none.ch') : t('al.none.noCh')}
+              </p>
+              {!info.channelId && !off && <button className="btn mt-2" onClick={() => { pick('where'); setChanging(true); }}>{t('al.pick')}</button>}
+            </div>
+          )}
+          {info && info.recent.length > 0 && <Queue recent={info.recent} />}
+          <ul className="divide-y divide-line">
+            {info && [...info.recent].sort((a, b) => Number(b.status === 'error') - Number(a.status === 'error')).map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                <span className={`pill ${kindOf(r.kind).cls}`}>{t(kindOf(r.kind).label)}</span>
+                <span className="min-w-0 flex-1 truncate font-bold">{r.serverName}</span>
+                {r.status === 'sent' && <span className="text-sm font-semibold text-mute">{t('al.sent', { ago: ago(r.sentAt) })}</span>}
+                {(r.status === 'queued' || r.status === 'sending') && <span className="text-sm font-semibold text-warn">{t('al.waits')}</span>}
+                {r.status === 'error' && <span className="text-sm font-bold text-bad" title={r.error ?? ''}>{t('al.failed', { e: r.error ?? '' })}</span>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+        )}
+      </div>
     </AdminPage>
   );
 }
@@ -168625,7 +168690,7 @@ import {
   pluginConfig, validateNews,
   type NewsLogRow, type NewsSendResult, type NewsServerInfo, type RulesState,
 } from '../gameNews';
-import { AdminPage, ErrorLine, IconNews, LoadError, Modal, PageHead, Spinner, errText, navigate, toast, usePoll } from '../ui';
+import { Empty, AdminPage, ErrorLine, LoadError, Modal, PageHead, Spinner, errText, navigate, toast, usePoll } from '../ui';
 import { ChatCard, ExtrasCard, JoinLeaveCard, KickCard, RegisterCard, WelcomeCard } from './GameNewsCards';
 import { ServerHead } from './GameNewsServerHead';
 import { ScopeContext } from './GameNewsScope';
@@ -168737,7 +168802,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
   ];
 
   // the setup guide: until a plugin is online
-  const showWizard = !!data && supported.length > 0 && online.length === 0 && !wizardOff;
+  // nothing has been set up yet (no token, nothing sent, no rules): only the three steps, there is nothing to send to
+  const fresh = !!data && withToken.length === 0 && data.log.length === 0 && !rd?.rules.length;
+  const showWizard = !!data && supported.length > 0 && online.length === 0 && (fresh || !wizardOff);
   const firstBare = bare[0] ?? withToken[0] ?? null;
 
   const send = async (e?: FormEvent) => {
@@ -168785,13 +168852,13 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
     <ProfileContext.Provider value={setProfile}>
     <AdminPage
       head={(
-        <PageHead icon={<IconNews size={22} />} title={t('gn.title')} subtitle={t('gn.subtitle')} hint={t('gn.hint')} help={<p>{t('gn.help')}</p>} />
+        <PageHead icon={<IconPlug size={22} />} title={t('gn.title')} subtitle={t('gn.subtitle')} hint={t('gn.hint')} help={<p>{t('gn.help')}</p>} />
       )}
     >
       {error && !data ? <LoadError error={error} onRetry={() => void loadMain()} /> : <ErrorLine text={error} />}
       {!data && !error && <div className="skeleton panel h-40" aria-busy="true" aria-label={t('d2.news.loading')} />}
 
-      {data && (
+      {data && !fresh && (
         <div className="space-y-2" role="status" aria-label={t('gn.s.plugin')}>
           <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
             <StatCard icon={<IconPlug size={20} />} tone={online.length === 0 ? 'mute' : online.length < withToken.length ? 'warn' : 'ok'} label={t('gn.sc2.plugin')}
@@ -168823,7 +168890,7 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
               <h3 className="font-extrabold">{t('gn.wz.title')}</h3>
               <p className="text-sm font-semibold text-mute">{t('gn.wz.note')}</p>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setWizardOff(true); try { localStorage.setItem('coregsm.gn.wizard', '0'); } catch { /* private mode */ } }}>{t('gn.wz.hide')}</button>
+            {!fresh && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setWizardOff(true); try { localStorage.setItem('coregsm.gn.wizard', '0'); } catch { /* private mode */ } }}>{t('gn.wz.hide')}</button>}
           </div>
           {(() => {
             const steps = [
@@ -168859,7 +168926,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </section>
       )}
 
-      {data && (
+      {fresh && supported.length === 0 && <Empty scene="plug" title={t('gn.fresh.noServer')} text={t('gn.fresh.noServerText')}><a className="btn mt-2" href="/admin/servers/new">{t('adm.ov.addServer')}</a></Empty>}
+
+      {data && !fresh && (
         <div className="-mx-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t('gn.title')}>
          <div className="flex min-w-max gap-2 md:min-w-0 md:flex-wrap">
           {[...tabList.slice(0, 3), ...serverTabs.map((x) => ({ id: `s${x.id}`, label: x.name, phone: true })), ...tabList.slice(3)].map((x) => (
@@ -168875,7 +168944,7 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </div>
       )}
 
-      {data && tab === 'send' && (
+      {data && !fresh && tab === 'send' && (
         <SendTab
           withToken={withToken} bare={bare} hiddenOther={hiddenOther} supportedCount={supported.length} latest={data.pluginLatest}
           picked={picked} toggle={toggle} pickAll={() => setPicked(picked.length === withToken.length ? [] : withToken.map((x) => x.id))}
@@ -168884,9 +168953,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         />
       )}
 
-      {data && tab === 'auto' && rd && <GameNewsRules servers={data.servers} rules={rd.rules} timezone={rd.timezone} reload={() => void loadRules()} />}
+      {data && !fresh && tab === 'auto' && rd && <GameNewsRules servers={data.servers} rules={rd.rules} timezone={rd.timezone} reload={() => void loadRules()} />}
 
-      {data && (tab === 'general' || tabServer > 0) && rd && (
+      {data && !fresh && (tab === 'general' || tabServer > 0) && rd && (
         <ScopeContext.Provider value={{
           server: effScope, q, mine: rd.mine,
           changed: () => void loadRules(),
@@ -168919,11 +168988,11 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </ScopeContext.Provider>
       )}
 
-      {data && tab === 'players' && <LinksTab />}
+      {data && !fresh && tab === 'players' && <LinksTab />}
 
-      {data && tab === 'mod' && <ModerationTab />}
+      {data && !fresh && tab === 'mod' && <ModerationTab />}
 
-      {data && tab === 'journal' && <JournalTab onReuse={(x) => { setText(x); goTab('send'); }} onPlayer={setProfile} />}
+      {data && !fresh && tab === 'journal' && <JournalTab onReuse={(x) => { setText(x); goTab('send'); }} onPlayer={setProfile} />}
 
       {profile && <PlayerProfile nick={profile} onClose={() => setProfile(null)} onFilter={(nick) => { try { localStorage.setItem(MOD_PLAYER_KEY, nick); } catch { /* private mode */ } goTab('mod'); }} />}
 
@@ -179378,25 +179447,31 @@ export function BotCard() {
       <FieldError id="set-token-err" text={tokenWarn} />
       </div>
 
-      <Field label={t('d2.bot.proxy')}>
-        <ProxyField
-          id="set-proxy"
-          value={clearProxy ? '' : proxy}
-          type={proxyType}
-          onChange={setProxy}
-          onType={setProxyType}
-          disabled={clearProxy}
-          placeholder={info?.proxyUrl ? t('d2.bot.proxyNow', { url: info.proxyUrl }) : undefined}
-        />
-      </Field>
-      <FieldError id="set-proxy-err" text={proxyWarn} />
-      {info?.proxyUrl && (
-        <label className="flex items-center gap-2 text-sm font-bold text-mute">
-          <input type="checkbox" className="h-4 w-4 accent-brand" checked={clearProxy} onChange={(e) => setClearProxy(e.target.checked)} />
-          {t('d2.bot.proxyOff')}
-        </label>
-      )}
-      <p className="text-sm font-semibold text-mute">{t('d2.bot.proxyNote')}</p>
+      {/* a proxy is rarely needed: folded unless one is in use */}
+      <details className="adm-adv" open={info?.proxyUrl ? true : undefined}>
+        <summary>{t('d2.bot.proxy')}</summary>
+        <div className="space-y-3.5 pt-3">
+          <Field label={t('d2.bot.proxy')}>
+            <ProxyField
+              id="set-proxy"
+              value={clearProxy ? '' : proxy}
+              type={proxyType}
+              onChange={setProxy}
+              onType={setProxyType}
+              disabled={clearProxy}
+              placeholder={info?.proxyUrl ? t('d2.bot.proxyNow', { url: info.proxyUrl }) : undefined}
+            />
+          </Field>
+          <FieldError id="set-proxy-err" text={proxyWarn} />
+          {info?.proxyUrl && (
+            <label className="flex items-center gap-2 text-sm font-bold text-mute">
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={clearProxy} onChange={(e) => setClearProxy(e.target.checked)} />
+              {t('d2.bot.proxyOff')}
+            </label>
+          )}
+          <p className="text-sm font-semibold text-mute">{t('d2.bot.proxyNote')}</p>
+        </div>
+      </details>
 
       <div className="space-y-3 rounded-ui-lg bg-soft p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -187810,6 +187885,10 @@ html[data-page='admin'] .map-bg { opacity: .35; }
 .adm-card-dot.is-off { background: rgb(var(--bad)); }
 .adm-card-dot.is-lag { background: rgb(var(--warn)); }
 .adm-card-dot.is-maint { background: rgb(var(--link)); }
+
+/* a part of a page that cannot work yet (no token of the bot): seen, but plainly off */
+.adm-off { min-width: 0; margin: 0; padding: 0; border: 0; }
+.adm-off:disabled { opacity: .55; }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/ui.tsx" << '__COREGSM_EOF__'

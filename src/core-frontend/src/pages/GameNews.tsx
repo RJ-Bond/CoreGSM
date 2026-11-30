@@ -7,7 +7,7 @@ import {
   pluginConfig, validateNews,
   type NewsLogRow, type NewsSendResult, type NewsServerInfo, type RulesState,
 } from '../gameNews';
-import { AdminPage, ErrorLine, IconNews, LoadError, Modal, PageHead, Spinner, errText, navigate, toast, usePoll } from '../ui';
+import { Empty, AdminPage, ErrorLine, LoadError, Modal, PageHead, Spinner, errText, navigate, toast, usePoll } from '../ui';
 import { ChatCard, ExtrasCard, JoinLeaveCard, KickCard, RegisterCard, WelcomeCard } from './GameNewsCards';
 import { ServerHead } from './GameNewsServerHead';
 import { ScopeContext } from './GameNewsScope';
@@ -119,7 +119,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
   ];
 
   // the setup guide: until a plugin is online
-  const showWizard = !!data && supported.length > 0 && online.length === 0 && !wizardOff;
+  // nothing has been set up yet (no token, nothing sent, no rules): only the three steps, there is nothing to send to
+  const fresh = !!data && withToken.length === 0 && data.log.length === 0 && !rd?.rules.length;
+  const showWizard = !!data && supported.length > 0 && online.length === 0 && (fresh || !wizardOff);
   const firstBare = bare[0] ?? withToken[0] ?? null;
 
   const send = async (e?: FormEvent) => {
@@ -167,13 +169,13 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
     <ProfileContext.Provider value={setProfile}>
     <AdminPage
       head={(
-        <PageHead icon={<IconNews size={22} />} title={t('gn.title')} subtitle={t('gn.subtitle')} hint={t('gn.hint')} help={<p>{t('gn.help')}</p>} />
+        <PageHead icon={<IconPlug size={22} />} title={t('gn.title')} subtitle={t('gn.subtitle')} hint={t('gn.hint')} help={<p>{t('gn.help')}</p>} />
       )}
     >
       {error && !data ? <LoadError error={error} onRetry={() => void loadMain()} /> : <ErrorLine text={error} />}
       {!data && !error && <div className="skeleton panel h-40" aria-busy="true" aria-label={t('d2.news.loading')} />}
 
-      {data && (
+      {data && !fresh && (
         <div className="space-y-2" role="status" aria-label={t('gn.s.plugin')}>
           <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
             <StatCard icon={<IconPlug size={20} />} tone={online.length === 0 ? 'mute' : online.length < withToken.length ? 'warn' : 'ok'} label={t('gn.sc2.plugin')}
@@ -205,7 +207,7 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
               <h3 className="font-extrabold">{t('gn.wz.title')}</h3>
               <p className="text-sm font-semibold text-mute">{t('gn.wz.note')}</p>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setWizardOff(true); try { localStorage.setItem('coregsm.gn.wizard', '0'); } catch { /* private mode */ } }}>{t('gn.wz.hide')}</button>
+            {!fresh && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setWizardOff(true); try { localStorage.setItem('coregsm.gn.wizard', '0'); } catch { /* private mode */ } }}>{t('gn.wz.hide')}</button>}
           </div>
           {(() => {
             const steps = [
@@ -241,7 +243,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </section>
       )}
 
-      {data && (
+      {fresh && supported.length === 0 && <Empty scene="plug" title={t('gn.fresh.noServer')} text={t('gn.fresh.noServerText')}><a className="btn mt-2" href="/admin/servers/new">{t('adm.ov.addServer')}</a></Empty>}
+
+      {data && !fresh && (
         <div className="-mx-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t('gn.title')}>
          <div className="flex min-w-max gap-2 md:min-w-0 md:flex-wrap">
           {[...tabList.slice(0, 3), ...serverTabs.map((x) => ({ id: `s${x.id}`, label: x.name, phone: true })), ...tabList.slice(3)].map((x) => (
@@ -257,7 +261,7 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </div>
       )}
 
-      {data && tab === 'send' && (
+      {data && !fresh && tab === 'send' && (
         <SendTab
           withToken={withToken} bare={bare} hiddenOther={hiddenOther} supportedCount={supported.length} latest={data.pluginLatest}
           picked={picked} toggle={toggle} pickAll={() => setPicked(picked.length === withToken.length ? [] : withToken.map((x) => x.id))}
@@ -266,9 +270,9 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         />
       )}
 
-      {data && tab === 'auto' && rd && <GameNewsRules servers={data.servers} rules={rd.rules} timezone={rd.timezone} reload={() => void loadRules()} />}
+      {data && !fresh && tab === 'auto' && rd && <GameNewsRules servers={data.servers} rules={rd.rules} timezone={rd.timezone} reload={() => void loadRules()} />}
 
-      {data && (tab === 'general' || tabServer > 0) && rd && (
+      {data && !fresh && (tab === 'general' || tabServer > 0) && rd && (
         <ScopeContext.Provider value={{
           server: effScope, q, mine: rd.mine,
           changed: () => void loadRules(),
@@ -301,11 +305,11 @@ export default function GameNewsPage({ sub = '' }: { sub?: string }) {
         </ScopeContext.Provider>
       )}
 
-      {data && tab === 'players' && <LinksTab />}
+      {data && !fresh && tab === 'players' && <LinksTab />}
 
-      {data && tab === 'mod' && <ModerationTab />}
+      {data && !fresh && tab === 'mod' && <ModerationTab />}
 
-      {data && tab === 'journal' && <JournalTab onReuse={(x) => { setText(x); goTab('send'); }} onPlayer={setProfile} />}
+      {data && !fresh && tab === 'journal' && <JournalTab onReuse={(x) => { setText(x); goTab('send'); }} onPlayer={setProfile} />}
 
       {profile && <PlayerProfile nick={profile} onClose={() => setProfile(null)} onFilter={(nick) => { try { localStorage.setItem(MOD_PLAYER_KEY, nick); } catch { /* private mode */ } goTab('mod'); }} />}
 

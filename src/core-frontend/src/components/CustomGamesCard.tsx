@@ -53,33 +53,39 @@ export default function CustomGamesCard() {
   };
 
   return (
-    <Section title={t('cg.title')}>
-      <p className="mb-3 text-sm font-semibold text-mute">{t('cg.help')}</p>
-      {data.items.length > 0 && (
-        <ul className="mb-3 divide-y divide-line">
-          {data.items.map((it) => (
-            <li key={it.file} className="flex items-start justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <div className="font-black">{it.profile ? `${it.profile.label} · ${it.profile.id}` : it.file}</div>
-                {it.errors.map((m, i) => <p key={i} className="text-sm font-semibold text-bad">{m}</p>)}
-              </div>
-              {it.profile && <button type="button" className="btn-link text-bad" onClick={() => void remove(it.profile!.id)}>{t('cg.remove')}</button>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <label htmlFor="cg-text" className="label">{t('cg.file')}</label>
-      <textarea id="cg-text" className="input min-h-40 font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder={JSON.stringify(data.template, null, 2)} />
-      {errors.length > 0 && (
-        <ul className="mt-2 space-y-1" role="alert">
-          {errors.map((m, i) => <li key={i} className="text-sm font-bold text-bad">{m}</li>)}
-        </ul>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button type="button" loading={busy} disabled={!text.trim()} onClick={() => void save()}>{t('cg.add')}</Button>
-        <button type="button" className="btn-link" onClick={() => setText(JSON.stringify(data.template, null, 2))}>{t('cg.template')}</button>
-      </div>
-      <p className="mt-2 text-sm font-semibold text-mute">{t('cg.note')}</p>
-    </Section>
+    <Section
+      title={t('cg.title')}
+      description={data.items.length > 0 ? t('cg.count', { n: data.items.length }) : undefined}
+      advanced={
+        <div>
+          <p className="mb-3 text-sm font-semibold text-mute">{t('cg.help')}</p>
+          {data.items.length > 0 && (
+            <ul className="mb-3 divide-y divide-line">
+              {data.items.map((it) => (
+                <li key={it.file} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="font-black">{it.profile ? `${it.profile.label} · ${it.profile.id}` : it.file}</div>
+                    {it.errors.map((m, i) => <p key={i} className="text-sm font-semibold text-bad">{m}</p>)}
+                  </div>
+                  {it.profile && <button type="button" className="btn-link text-bad" onClick={() => void remove(it.profile!.id)}>{t('cg.remove')}</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="cg-text" className="label">{t('cg.file')}</label>
+          <textarea id="cg-text" className="input min-h-40 font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder={JSON.stringify(data.template, null, 2)} />
+          {errors.length > 0 && (
+            <ul className="mt-2 space-y-1" role="alert">
+              {errors.map((m, i) => <li key={i} className="text-sm font-bold text-bad">{m}</li>)}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button type="button" loading={busy} disabled={!text.trim()} onClick={() => void save()}>{t('cg.add')}</Button>
+            <button type="button" className="btn-link" onClick={() => setText(JSON.stringify(data.template, null, 2))}>{t('cg.template')}</button>
+          </div>
+          <p className="mt-2 text-sm font-semibold text-mute">{t('cg.note')}</p>
+        </div>
+      }
+    />
   );
 }
