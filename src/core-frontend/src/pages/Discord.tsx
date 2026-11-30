@@ -8,7 +8,7 @@ import PlayersShownCard from '../components/PlayersShownCard';
 
 import { t, useI18n } from '../i18n';
 import { Button, Empty, ErrorLine, Field, LoadError, GameAvatar, GoLink, IconDiscord, IconEdit, IconPause, IconPlay, IconTrash, InviteButton, Modal, Notice, PageHead, Strip, Switch, AdminPage, ago, toast, undoable, usePoll, navigate, errText } from '../ui';
-import { BotPill } from './Settings';
+import { BotPill } from './settings/BotCard';
 import { MissingNote } from '../components/ChannelPicker';
 import EmbedPreview from './EmbedPreview';
 import CasesCard from '../components/CasesCard';

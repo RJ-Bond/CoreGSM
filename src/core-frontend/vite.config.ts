@@ -7,6 +7,8 @@ export default defineConfig({
   // `vite preview` serves the built panel with the same proxy to the backend (the speed audit of tools/lighthouse uses it)
   preview: { proxy: { '/api': process.env.COREGSM_API ?? 'http://localhost:3000', '/badge': process.env.COREGSM_API ?? 'http://localhost:3000', '/widget': process.env.COREGSM_API ?? 'http://localhost:3000' } },
   test: {
+    // the tests open admin pages on their own, without the admin area that brings its texts
+    setupFiles: ['./src/locales/registerAdmin.ts'],
     // `npm run coverage` (and CI) fail when the coverage of the files the tests load falls below the floor: it may only be raised
     coverage: { reporter: ['text-summary', 'text'], thresholds: { statements: 44, branches: 36, functions: 37, lines: 47 } },
   },

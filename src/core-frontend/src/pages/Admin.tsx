@@ -1,4 +1,9 @@
+// first: the texts of the admin area
+import '../locales/registerAdmin';
+// every section needs these, whichever of them happens to import the file too
+import '../styles/admin.css';
 import { versionText } from './settings/updateLogic';
+import { PageFrame, lazyPage } from '../lazyPage';
 import { UpdateBadge } from '../components/UpdateBadge';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, type Binding, type CertInfo, type Server, type ServerInput, type StatusInfo, type UpdateInfo, type UserRow } from '../api';
@@ -9,29 +14,32 @@ import { Logo, AdminPage as PageStack, Empty, ErrorLine, IconArrowUp, LoadError,
 import { ADMIN_GROUPS, ADMIN_SECTIONS, OVERVIEW_SECTION, SECTION_PERM, START_SECTION, type AdminSection } from './adminNav';
 import { PINS_KEY, PINS_MAX, movePin, readIds, togglePin, writeIds } from './adminShortcuts';
 import AdminMobileNav, { type MobileNavGroup } from './AdminMobileNav';
-import AdminOverview from './AdminOverview';
 import AdminStatusBar from '../components/AdminStatusBar';
 import { CHORDS, chordOf } from './adminLogic';
 import AdminStart, { AdminHome } from './AdminStart';
-import AdminCommunity from './AdminCommunity';
-import AlertsPage from './Alerts';
-import CardsPage from './Cards';
-import DiscordPage from './Discord';
-import NewsPage from './News';
 import ServerForm, { emptyServer } from './ServerForm';
 import { AdminServersTable } from './AdminServersTable';
+import ArtPic from '../components/ArtPic';
 import { moveId } from './adminServersLogic';
 import { SetupProgress, useStartSteps } from './AdminStart';
-import JournalPage from './Journal';
-import GameNewsPage from './GameNews';
-import MaintenancePage from './Maintenance';
-import SettingsPage, { UsersTab } from './Settings';
 
 export { ADMIN_SECTIONS };
-import HealthPage from './Health';
-import SystemPage from './System';
-import AdminIntegrations from './AdminIntegrations';
-import ArtPic from '../components/ArtPic';
+
+// a section's code arrives when the section is opened
+const AdminOverview = lazyPage(() => import('./AdminOverview'));
+const AdminCommunity = lazyPage(() => import('./AdminCommunity'));
+const AlertsPage = lazyPage(() => import('./Alerts'));
+const CardsPage = lazyPage(() => import('./Cards'));
+const DiscordPage = lazyPage(() => import('./Discord'));
+const NewsPage = lazyPage(() => import('./News'));
+const JournalPage = lazyPage(() => import('./Journal'));
+const GameNewsPage = lazyPage(() => import('./GameNews'));
+const MaintenancePage = lazyPage(() => import('./Maintenance'));
+const SettingsPage = lazyPage(() => import('./Settings'));
+const UsersTab = lazyPage<object>(() => import('./settings/UsersTab').then((m) => ({ default: m.UsersTab })));
+const HealthPage = lazyPage(() => import('./Health'));
+const SystemPage = lazyPage(() => import('./System'));
+const AdminIntegrations = lazyPage(() => import('./AdminIntegrations'));
 
 /** n = 0 draws a bare dot (a state, not a count) */
 interface NavBadge { n: number; tone: 'bad' | 'warn'; label: string }
@@ -317,23 +325,25 @@ export default function AdminPage({ sub, updateAvailable }: { sub: string; updat
             {crumb && <><span aria-hidden>›</span><span aria-current="page">{crumb}</span></>}
           </nav>
         )}
-        {home && <AdminHome />}
-        {!home && current === 'overview' && <AdminOverview />}
-        {!home && current === 'start' && <AdminStart />}
-        {!home && current === 'servers' && <ServersManage sub={tail} />}
-        {!home && current === 'discord' && <DiscordPage sub={tail} />}
-        {!home && current === 'news' && <NewsPage sub={tail} />}
-        {!home && current === 'gamenews' && <GameNewsPage sub={tail} />}
-        {!home && current === 'alerts' && <AlertsPage />}
-        {!home && current === 'maintenance' && <MaintenancePage />}
-        {!home && current === 'cards' && <CardsPage />}
-        {!home && current === 'community' && <AdminCommunity sub={tail} />}
-        {!home && current === 'users' && <UsersTab />}
-        {!home && current === 'journal' && <JournalPage />}
-        {!home && current === 'health' && <HealthPage />}
-        {!home && current === 'system' && <SystemPage />}
-        {!home && current === 'integrations' && <AdminIntegrations />}
-        {!home && current === 'settings' && <SettingsPage sub={tail} updateAvailable={updateAvailable} />}
+        <PageFrame key={current}>
+          {home && <AdminHome />}
+          {!home && current === 'overview' && <AdminOverview />}
+          {!home && current === 'start' && <AdminStart />}
+          {!home && current === 'servers' && <ServersManage sub={tail} />}
+          {!home && current === 'discord' && <DiscordPage sub={tail} />}
+          {!home && current === 'news' && <NewsPage sub={tail} />}
+          {!home && current === 'gamenews' && <GameNewsPage sub={tail} />}
+          {!home && current === 'alerts' && <AlertsPage />}
+          {!home && current === 'maintenance' && <MaintenancePage />}
+          {!home && current === 'cards' && <CardsPage />}
+          {!home && current === 'community' && <AdminCommunity sub={tail} />}
+          {!home && current === 'users' && <UsersTab />}
+          {!home && current === 'journal' && <JournalPage />}
+          {!home && current === 'health' && <HealthPage />}
+          {!home && current === 'system' && <SystemPage />}
+          {!home && current === 'integrations' && <AdminIntegrations />}
+          {!home && current === 'settings' && <SettingsPage sub={tail} updateAvailable={updateAvailable} />}
+        </PageFrame>
       </div>
     </div>
   );

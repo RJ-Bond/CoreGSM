@@ -6,7 +6,7 @@ import type { OverviewData } from '../components/servers/overviewLogic';
 import { t, useI18n, type TKey } from '../i18n';
 import { AdminPage, Button, PageHead, Section, SmoothArea, ago, fmtDateTime, toast, usePoll, fail } from '../ui';
 import { Icon } from '../icons';
-import { downloadFile } from './Backups';
+import { downloadFile } from '../download';
 
 interface AuditRow { id: number; ts: number; actor: string; action: string; detail: string }
 

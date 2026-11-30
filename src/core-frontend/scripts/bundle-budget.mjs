@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const dist = path.resolve(process.argv[2] ?? 'dist');
-const BUDGET_INITIAL_KB = Number(process.env.BUDGET_INITIAL_KB ?? 470);
+const BUDGET_INITIAL_KB = Number(process.env.BUDGET_INITIAL_KB ?? 420);
 const BUDGET_CHUNK_KB = Number(process.env.BUDGET_CHUNK_KB ?? 170);
 
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');

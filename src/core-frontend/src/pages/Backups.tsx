@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { downloadFile } from '../download';
 import { api, getToken, type BackupInfo, type BackupItem, fetchStepUp } from '../api';
 import { confirmDialog, promptDialog } from '../confirm';
 import { t, useI18n } from '../i18n';
@@ -37,19 +38,6 @@ export const fmtSize = (n: number) =>
   n >= 1073741824 ? t('d2.sys.gb', { v: (n / 1073741824).toFixed(1) }) : n >= 1048576 ? t('d2.sys.mb', { v: (n / 1048576).toFixed(1) }) : n >= 1024 ? t('d2.bk.kb', { v: Math.round(n / 1024) }) : t('d2.bk.b', { v: n });
 
 const isEncrypted = (name: string) => name.endsWith('.enc');
-
-/** save an authenticated GET as a file */
-export async function downloadFile(path: string, fallbackName: string) {
-  const r = await fetchStepUp(`/api${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
-  if (!r.ok) throw new Error(errorText(await r.json().catch(() => null), t('d2.bk.getFail')));
-  const name = /filename="?([^"]+)"?/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(await r.blob());
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 /** the panel restarts after a restore: wait until it is back, then reload (the old session may no longer be valid) */
 async function waitAndReload() {

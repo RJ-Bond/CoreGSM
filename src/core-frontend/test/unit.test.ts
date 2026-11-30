@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { BLACK, WHITE, brandVars, contrast, ensureContrast, parseHex, parseTriplet, type RGB } from '../src/colors';
 import { blank, fromPayload, toPayload, LIMITS, payloadKey } from '../src/components/news/model';
 import { normalizePrefs } from '../src/i18n';
-import ru from '../src/locales/ru';
+import ruPublic from '../src/locales/ru';
+import ruAdmin from '../src/locales/ru.admin';
 import en from '../src/locales/en';
+
+const ru = { ...ruPublic, ...ruAdmin };
 
 describe('colors', () => {
   it('parses hex and triplets', () => {

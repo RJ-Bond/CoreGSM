@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, getToken, type Prefs } from './api';
-import ru from './locales/ru';
+import ruPublic from './locales/ru';
+import type ruAdmin from './locales/ru.admin';
 
 /**
  * Language and regional settings.
@@ -12,17 +13,25 @@ import ru from './locales/ru';
  *
  * Every page and component text goes through `t()`; the only untranslated page is the UiKit demo.
  *
- * The Russian dictionary is part of the main bundle (it is also the fallback). The English one is a separate chunk,
+ * The Russian dictionary of the public pages is part of the main bundle (it is also the fallback); the texts of the admin
+ * area come with its code (locales/registerAdmin.ts). The English one is a separate chunk,
  * loaded when English is the language (see `ready()`): until it arrives `t()` answers in Russian and the components
  * re-render once it is there.
  */
 export type Lang = Prefs['lang'];
 export type { Prefs };
-export type TKey = keyof typeof ru;
+export type TKey = keyof typeof ruPublic | keyof typeof ruAdmin;
+
+// grows when the admin area arrives
+const ru: Partial<Record<TKey, string>> = { ...ruPublic };
+
+export function addRussian(more: Partial<Record<TKey, string>>) {
+  Object.assign(ru, more);
+}
 
 let enDict: Record<TKey, string> | null = null;
 let enLoading: Promise<void> | null = null;
-const dictOf = (lang: Lang): Record<TKey, string> => (lang === 'en' && enDict ? enDict : ru);
+const dictOf = (lang: Lang): Partial<Record<TKey, string>> => (lang === 'en' && enDict ? enDict : ru);
 
 const STORE = 'coregsm_prefs';
 export const DEFAULT_PREFS: Prefs = { lang: 'ru', timezone: '', timeFormat: '24', dateFormat: 'dmy' };

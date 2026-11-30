@@ -1,7 +1,8 @@
 import type ru from './ru';
+import type ruAdmin from './ru.admin';
 
 /** English dictionary: every key of the Russian one is required, so nothing is left untranslated by accident. */
-const en: Record<keyof typeof ru, string> = {
+const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   // ---- shared ----
   'common.cancel': 'Cancel',
   'home.customize': 'Customise',

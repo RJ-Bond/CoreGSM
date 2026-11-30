@@ -9,6 +9,7 @@ on:
     branches: ['ui/**', main]
   # a pull request that touches the interface gets a comment with before / after pictures
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['src/core-frontend/**', 'tools/screenshots/**']
   workflow_dispatch:
 
@@ -21,7 +22,18 @@ permissions:
   pull-requests: write
 
 jobs:
+  # the pictures of a closed pull request are no longer needed: their branch goes, so the repository does not grow
+  clean:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the picture branch of the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/ci-screenshots-pr-${{ github.event.pull_request.number }}" || echo 'no such branch'
+
   shoot:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

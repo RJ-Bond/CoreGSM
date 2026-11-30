@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { api } from '../api';
 import { confirmDialog } from '../confirm';
 import { t, useI18n } from '../i18n';
-import { downloadFile } from '../pages/Backups';
+import { downloadFile } from '../download';
 import { Button, ErrorLine, Section, toast, errText } from '../ui';
 
 interface Summary { dry: boolean; serversAdded: number; serversUpdated: number; bindings: number; maintenance: number; restarts: number; autoroles: number; counters: number; settings: number }

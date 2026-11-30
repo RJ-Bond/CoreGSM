@@ -4,7 +4,7 @@ import { useAuth } from '../auth';
 import { t, useI18n } from '../i18n';
 import { AdminPage, Burst, PageHead, IconStart, IconServers, IconNews, IconDownload, IconSystem, navigate, toast, usePoll, fail } from '../ui';
 import { ADMIN_GROUPS, START_SECTION } from './adminNav';
-import { downloadFile } from './Backups';
+import { downloadFile } from '../download';
 
 type StepId = 'server' | 'bot' | 'channel' | 'news' | 'brand';
 type StepState = 'done' | 'todo' | 'unknown';

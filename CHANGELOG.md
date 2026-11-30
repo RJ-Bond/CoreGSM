@@ -45,6 +45,9 @@ interface language; the GitHub release text is built from the section of the ver
 - 📱 Журналы плагина и входов-выходов: заголовок дня («Сегодня · 18») больше не уходит под плавающую шапку на телефоне, а прилипает сразу под ней; в «Что нового» заголовок «Не выпущено» набран обычным шрифтом (моноширинный делал пробел двойным) | The journals of the plugin and of joins and departures: the title of a day («Today · 18») no longer hides under the floating header on a phone, it sticks right under it; in «What's new» the «Unreleased» title is in the normal font (the mono one made the space look double)
 - 🏠 Главная: серверы, где сейчас никого, — одна аккуратная карточка со строкой на сервер и ровными колонками пинга и мест (раньше плитки разной ширины, одна оставалась на полряда, а без пинга колонки съезжали); подписи сводки («Игроков сейчас», «Средний пинг») переносятся, а не обрезаются; в большой карточке «+N» игроков всегда виден справа; на её графике убран «0», наезжавший на «−24 ч»; фон «Карта местности» есть и на входе и регистрации | Home: the servers nobody is on are one neat card with a row per server and even columns for ping and places (they were tiles of different widths, one alone on half a row, and without a ping the columns shifted); the captions of the summary wrap instead of being cut; on the big card the «+N» of players always shows on the right; its chart no longer has a «0» over «−24 h»; the «map of the land» background is on the sign-in and registration too
 
+### 🔧 Прочее | Other
+- ⚡ Сайт открывается быстрее: тексты админки гость больше не загружает (первый заход легче примерно на 60 КБ), а каждый раздел админки подгружается, когда его открывают | The site opens faster: a guest no longer downloads the texts of the admin area (the first visit is about 60 KB lighter), and every admin section is loaded when it is opened
+
 ## 1.2.80 · 26.11.2026
 
 ### 🐛 Исправлено | Fixed
