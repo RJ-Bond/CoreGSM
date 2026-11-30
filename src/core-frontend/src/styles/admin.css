@@ -1,3 +1,199 @@
+/* The admin area: loaded with its code, not with the first visit. */
+
+/* ---------- from system.css ---------- */
+/* status dots in compact lists */
+.dot-ok { background: rgb(var(--ok)); }
+.dot-warn { background: rgb(var(--warn)); }
+.dot-bad { background: rgb(var(--bad)); }
+.dot-mute { background: rgb(var(--mute)); }
+
+/* ---------- from news-page.css ---------- */
+/* editor */
+.nw-edit-row { display: grid; gap: .5rem; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto; align-items: center; }
+@media (max-width: 560px) {
+  .nw-edit-row { grid-template-columns: minmax(0, 1fr); }
+}
+/* the editor: «as it will look on a phone» */
+.ne-pv-phone { max-width: 390px; margin-inline: auto; padding: 10px; border-radius: 34px; background: rgb(var(--ink) / .85); box-shadow: var(--shadow-3); }
+
+/* ---------- from polish.css ---------- */
+/* ---------- admin: the road of the first steps as a chain; the group titles of the side menu are readable ---------- */
+.start-chain { display: flex; align-items: flex-start; gap: 0; margin: 0; padding: 0; list-style: none; }
+.start-chain > li { position: relative; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.start-chain > li + li::before { content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 3px; border-radius: 2px; background: rgb(var(--line)); z-index: 0; }
+.start-chain > li.is-done + li::before { background: rgb(var(--ok)); }
+.start-chain-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgb(var(--soft)); font-size: var(--fs-sm); font-weight: 800; color: rgb(var(--mute)); box-shadow: 0 0 0 3px rgb(var(--card)); }
+.start-chain-name { max-width: 100%; font-size: var(--fs-xs); font-weight: 700; color: rgb(var(--mute)); overflow-wrap: anywhere; }
+.start-chain > li.is-current .start-chain-name { color: rgb(var(--ink)); }
+.adm-badge { min-width: 1.25rem; }
+/* ---------- icon buttons in rows are easier to hit ---------- */
+.adm-table .row-act { --b-i: 2.25rem; }
+/* ---------- admin servers table: the poll button shows on hover, columns drop by priority as the table narrows ---------- */
+.adm-table tbody tr:not(:hover):not(:focus-within) .row-act-hover { opacity: 0; }
+@media (hover: none) {
+  .adm-table .row-act-hover { opacity: 1 !important; }
+}
+.tile.adm-tablewrap { container: admtbl / inline-size; }
+@container admtbl (max-width: 1180px) {
+  .adm-c-h24 { display: none; }
+}
+@container admtbl (max-width: 980px) {
+  .adm-c-up { display: none; }
+}
+/* ---------- «what is new»: a card for every version, the newest open ---------- */
+.upd-rel { border-radius: var(--r-xl); background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
+.upd-rel + .upd-rel { margin-top: 12px; }
+.upd-rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 16px; list-style: none; cursor: pointer; }
+.upd-rel-head::-webkit-details-marker { display: none; }
+.upd-rel-ver { font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+/* the title of a day in a long list (journals) stays in sight while it scrolls — under the floating header of a phone or a narrow
+   screen, at the very top where the header is a side column (the wide look with the map) */
+.day-sticky { position: sticky; top: calc(4.25rem + env(safe-area-inset-top, 0px)); }
+@media (min-width: 640px) {
+  .day-sticky { top: 4.75rem; }
+}
+@media (min-width: 1100px) {
+  :root[data-ember='1'] .day-sticky { top: 0; }
+}
+.upd-rel-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.upd-rel-c { padding: 2px 10px; border-radius: var(--r-pill); background: rgb(var(--card)); font-size: var(--fs-sm); font-weight: 800; }
+.upd-rel-chev { flex: none; transition: transform .2s; color: rgb(var(--mute)); }
+.upd-rel[open] > .upd-rel-head .upd-rel-chev { transform: rotate(180deg); }
+.upd-rel > div { padding: 0 16px 14px; }
+/* 29. the search in a table head and a text field are one height */
+.adm-search { min-height: 2.5rem; }
+.adm-search input { height: 2.375rem; }
+/* 9. a dot and a number in the side menu sit on one axis and have one weight */
+.adm-dot { width: 10px; height: 10px; margin-right: 5px; }
+.adm-badge { margin-right: 0; }
+.adm-table .adm-expand:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
+
+/* ---------- from ember.css ---------- */
+@media (min-width: 1100px) {
+  :root[data-ember='1'][data-page='admin'] nav.adm-nav {
+    position: fixed; top: 0; bottom: 0; left: var(--emb-rail); width: var(--emb-adm); max-height: none; z-index: 39;
+    margin: 0; padding: 18px 12px 24px; border-radius: 0; box-shadow: none; border: 0; border-right: 1px solid rgb(var(--line));
+    background: rgb(var(--card)); overflow-y: auto; align-self: auto;
+    }
+  :root[data-ember='1'][data-page='admin'] nav.adm-nav.adm-rail { width: 72px; padding-inline: 8px; }
+}
+:root[data-ember='1'] .adm-nav :is(a, button) { border-radius: 12px; }
+@media (max-width: 639px) {
+  :root[data-ember='1'] .adm-search { margin-left: 0; width: 100%; }
+  :root[data-ember='1'] .adm-search input { width: 100%; }
+}
+/* the tables of the admin area: quiet headings, a tinted row under the pointer */
+:root[data-ember='1'] .adm-table th { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); font-weight: 700; color: rgb(var(--mute)); }
+:root[data-ember='1'] .adm-table tbody tr:hover { background: rgb(var(--brand) / .06); }
+:root[data-ember='1'] .adm-table { border-collapse: separate; border-spacing: 0 8px; }
+:root[data-ember='1'] .adm-table td { border-top: 0; background: rgb(var(--card)); box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); transition: background-color .15s ease; }
+:root[data-ember='1'] .adm-table td:first-child { border-radius: 16px 0 0 16px; box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)), inset 1px 0 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table td:last-child { border-radius: 0 16px 16px 0; box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)), inset -1px 0 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table tbody tr:hover td { background: rgb(var(--raised)); }
+:root[data-ember='1'] .adm-table tbody tr:hover { background: none; }
+:root[data-ember='1'] .adm-table tbody tr[data-state='off'], :root[data-ember='1'] .adm-table tbody tr[data-state='lag'] { background: none; }
+:root[data-ember='1'] .adm-table tbody tr[data-state='off'] td { background: linear-gradient(rgb(var(--bad) / .07), rgb(var(--bad) / .07)), rgb(var(--card)); }
+:root[data-ember='1'] .adm-table tbody tr[data-state='lag'] td { background: linear-gradient(rgb(var(--warn) / .07), rgb(var(--warn) / .07)), rgb(var(--card)); }
+:root[data-ember='1'] .adm-table tr[data-selected='true'] td { background: linear-gradient(rgb(var(--brand) / .1), rgb(var(--brand) / .1)), rgb(var(--card)); }
+:root[data-ember='1'] .adm-table tbody tr[data-state] td:first-child { box-shadow: inset 4px 0 0 rgb(var(--ok)), inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table tbody tr[data-state='lag'] td:first-child { box-shadow: inset 4px 0 0 rgb(var(--warn)), inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table tbody tr[data-state='off'] td:first-child { box-shadow: inset 4px 0 0 rgb(var(--bad)), inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table tbody tr[data-state='maint'] td:first-child { box-shadow: inset 4px 0 0 rgb(var(--link)), inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+:root[data-ember='1'] .adm-table thead th { background: none; box-shadow: none; }
+/* the progress of the setup in the menu of the admin area: a ring and two lines */
+:root[data-ember='1'] .adm-progress { grid-template-columns: 44px minmax(0, 1fr); align-items: center; column-gap: 12px; padding: 10px 12px; border-radius: 14px; }
+:root[data-ember='1'] .adm-progress::before {
+  content: ''; grid-row: 1 / span 2; width: 44px; height: 44px; border-radius: 50%;
+  background: conic-gradient(rgb(var(--brand)) var(--pct, 0%), rgb(var(--line)) 0);
+  -webkit-mask: radial-gradient(circle 14px at center, transparent 97%, #000 100%); mask: radial-gradient(circle 14px at center, transparent 97%, #000 100%);
+}
+:root[data-ember='1'] .adm-progress > :nth-child(1) { grid-column: 2; }
+:root[data-ember='1'] .adm-progress-bar { display: none; }
+:root[data-ember='1'] .adm-progress-left { grid-column: 2; }
+/* the figures of the summary: the same cards as the figures of the home page */
+:root[data-ember='1'] .adm-tile { border-radius: var(--emb-r-card); }
+/* ---------- the figures of the admin summary: a stripe of the state on the left ---------- */
+:root[data-ember='1'] .adm-tile { position: relative; overflow: hidden; }
+:root[data-ember='1'] .adm-tile::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: rgb(var(--line)); }
+:root[data-ember='1'] .adm-tile:has(.is-ok)::before { background: rgb(var(--ok)); }
+:root[data-ember='1'] .adm-tile:has(.is-warn)::before { background: rgb(var(--warn)); }
+:root[data-ember='1'] .adm-tile:has(.is-bad)::before { background: rgb(var(--bad)); }
+
+/* ---------- from ember2.css ---------- */
+.adm-tile-body { display: grid; gap: 2px; color: inherit; text-decoration: none; }
+/* the cause of a lower score is a link to the place where it is mended */
+/* the journal: the action, a count when it repeats, and the detail that is cut on its own */
+.adm-act-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; }
+.adm-count { flex: none; padding: 0 8px; border-radius: 999px; background: rgb(var(--soft)); color: rgb(var(--mute)); font-size: .75rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.adm-group-list { list-style: none; margin: 8px 0 0 40px; padding: 0 0 0 12px; display: grid; gap: 4px; border-left: 2px solid rgb(var(--line)); }
+.adm-group-list > li { display: flex; justify-content: space-between; gap: 12px; font-size: .8125rem; font-weight: 600; color: rgb(var(--mute)); }
+.adm-group-list > li > span { min-width: 0; }
+.us-invite { display: grid; justify-items: start; gap: 6px; padding: 16px 18px; border-radius: var(--emb-r-card, 18px); background: rgb(var(--soft)); }
+.us-invite p { margin: 0; font-weight: 600; color: rgb(var(--mute)); }
+@media (min-width: 1100px) and (max-width: 1279px) {
+  :root[data-ember='1'][data-page='admin'] nav.adm-nav.adm-rail { width: 60px; }
+}
+.adm-since { list-style: none; margin: 0 0 .6rem; padding: 0; display: grid; gap: .4rem; }
+.adm-since > li { display: flex; align-items: center; gap: .7rem; }
+
+/* ---------- from buttons.css ---------- */
+/* a row action that shows only while its row is hovered or focused (always on touch screens) */
+.row-act-hover { transition: opacity .15s ease; }
+
+/* ---------- from mobile.css ---------- */
+@media (max-width: 639px) {
+  .rp-day { min-width: 2.5rem; padding: 8px 10px; }
+}
+/* 8. admin: lists and the horizontal section row */
+.adm-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; }
+.adm-nav { scrollbar-width: none; scroll-snap-type: x proximity; }
+.adm-nav::-webkit-scrollbar { display: none; }
+.adm-nav .adm-link { scroll-snap-align: center; flex: none; }
+.adm-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+@media (max-width: 639px) {
+  .adm-bulk { padding: 8px; }
+}
+html.has-kb .save-bar { bottom: calc(.75rem + var(--kb, 0px)); }
+@media (max-width: 767px) {
+  .save-bar { bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---------- from visual.css ---------- */
+/* the reasons under the health ring: «Открыть →» never breaks in two; on a phone every reason is a row of its own, the text takes the room and the action stays at the edge */
+/* the journal of the plugin: a message as the game shows it, a problem with a stripe, the advice for an error */
+.jn-chat { padding: .55rem .8rem; border-radius: var(--r-md); background: rgb(14 14 18); color: #f1f1f4; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.jn-row > button:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: var(--r-md); }
+.jn-advice { margin: 0; padding: .55rem .75rem; border-radius: var(--r-md); background: rgb(var(--warnbg)); color: rgb(var(--warn)); font-weight: 650; }
+/* icons of the admin pages that replaced emoji: they sit in a line with the words */
+.upd-chip, .upd-rel-c, .upd-note-row { display: inline-flex; align-items: center; gap: 6px; }
+.upd-note-row { display: flex; align-items: flex-start; }
+.upd-note-row > span:first-child { margin-top: 2px; flex: none; }
+.upd-step-dot svg { display: block; }
+/* the key that does an item of a row menu while the menu is open */
+.row-menu-item { justify-content: space-between; gap: 14px; }
+.row-menu-kbd { flex: none; min-width: 1.5rem; padding: 1px 6px; border-radius: 6px; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); font: inherit; font-size: var(--fs-xs); font-weight: 800; text-align: center; color: rgb(var(--mute)); }
+/* ================= the admin area: the content comes first ================= */
+.adm-site { display: none; }
+@media (min-width: 1100px) {
+  :root[data-ember='1'][data-page='admin'] .adm-site { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; margin-bottom: 6px; border-radius: 12px; font-weight: 800; color: rgb(var(--mute)); }
+  :root[data-ember='1'][data-page='admin'] .adm-site:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
+  :root[data-ember='1'][data-page='admin'] nav.adm-nav.adm-rail .adm-site .adm-lbl { display: none; }
+}
+/* the health of the panel: ring and the list beside it */
+.adm-health { flex-wrap: wrap; align-items: flex-start; padding: 18px 20px; }
+/* the table of servers: a stripe only where something is wrong */
+.adm-table tbody tr[data-state='on'] td:first-child, :root[data-ember='1'] .adm-table tbody tr[data-state='on'] td:first-child { box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
+.adm-table tbody tr[data-state]:hover td { filter: brightness(1.12); }
+.adm-card, .adm-card[data-state='on'] { box-shadow: var(--shadow-1); }
+.adm-card-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--mute)); }
+.adm-card-dot.is-on { background: rgb(var(--ok)); }
+.adm-card-dot.is-off { background: rgb(var(--bad)); }
+.adm-card-dot.is-lag { background: rgb(var(--warn)); }
+.adm-card-dot.is-maint { background: rgb(var(--link)); }
+/* a part of a page that cannot work yet (no token of the bot): seen, but plainly off */
+.adm-off { min-width: 0; margin: 0; padding: 0; border: 0; }
+.adm-off:disabled { opacity: .55; }
+
 
 /* users: the permissions of a moderator, as toggle chips */
 .us-perms { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
@@ -127,9 +323,6 @@ a.adm-tile:hover { box-shadow: var(--shadow-2); border-color: rgb(var(--brand) /
 .adm-ring-fg.is-warn { stroke: rgb(var(--warn)); }
 .adm-ring-fg.is-bad { stroke: rgb(var(--bad)); }
 .adm-ring-n { font-size: 26px; font-weight: 800; fill: rgb(var(--ink)); font-variant-numeric: tabular-nums; }
-.adm-reason { padding: 2px 10px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 650; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
-.adm-reason.is-bad { background: rgb(var(--badbg)); color: rgb(var(--bad)); box-shadow: none; }
-.adm-reason.is-warn { background: rgb(var(--warnbg)); color: rgb(var(--warn)); box-shadow: none; }
 .adm-tile-row { display: flex; align-items: baseline; gap: 8px; }
 .adm-delta { font-size: var(--fs-xs); font-weight: 800; font-variant-numeric: tabular-nums; }
 .adm-delta.is-up { color: rgb(var(--ok)); }
@@ -270,10 +463,7 @@ a.adm-tile:hover { box-shadow: var(--shadow-2); border-color: rgb(var(--brand) /
 .se-line { display: flex; gap: 3px; margin: 0 0 10px; padding: 0; list-style: none; }
 .se-line li { min-width: 3.5rem; padding: 6px 10px; border-radius: var(--r-md); background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); font-size: var(--fs-xs); font-weight: 750; color: rgb(var(--mute)); overflow: hidden; }
 .se-line li.is-now { color: #fff; background: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--brand-2))); box-shadow: none; }
-.mq { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px; border-radius: var(--r-xl); background: rgb(var(--brand) / .08); box-shadow: inset 0 0 0 1px rgb(var(--brand) / .35); }
-.mq-img { width: min(100%, 16rem); aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-lg); background: rgb(var(--soft)); }
 .mq-body { flex: 1 1 14rem; min-width: 0; }
-.mq kbd { margin-left: 4px; font: inherit; font-size: var(--fs-2xs); font-weight: 800; padding: 0 5px; border-radius: 5px; background: rgb(255 255 255 / .25); }
 
 /* every admin page: the blocks come up one after another */
 .adm-stage > * { animation: adm-in .35s cubic-bezier(.2, .8, .2, 1) both; }
@@ -301,7 +491,7 @@ a.adm-tile:hover { box-shadow: var(--shadow-2); border-color: rgb(var(--brand) /
   .adm-rail .adm-link, .adm-rail .adm-density, .adm-rail .adm-find { justify-content: center; padding-inline: 0; }
   .adm-rail .adm-link.md\:w-full { padding-right: 0; }
   .adm-rail .adm-link { position: relative; }
-  .adm-rail .adm-badge, .adm-rail .adm-dot, .adm-rail .update-dot, .adm-rail .upd-badge { position: absolute; top: 2px; right: 4px; margin: 0; }
+  .adm-rail .adm-badge, .adm-rail .adm-dot, .adm-rail .upd-badge { position: absolute; top: 2px; right: 4px; margin: 0; }
   .adm-rail .upd-badge { --s: 14px; }
   .adm-rail .adm-badge { min-width: 1rem; height: 1rem; padding: 0 3px; font-size: var(--fs-2xs); line-height: 1rem; }
 }

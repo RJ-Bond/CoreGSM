@@ -91,10 +91,6 @@ html[data-motion='reduce'] .cm-feed-i { animation: none; }
 }
 
 /* ---------- «Сообщество», pass 2 ---------- */
-.cm-refresh { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: var(--r-pill); background: rgb(var(--soft)); font-size: var(--fs-xs); font-weight: 800; color: rgb(var(--mute)); transition: background-color .15s ease; }
-.cm-refresh:hover { background: rgb(var(--soft) / .7); color: rgb(var(--ink)); }
-.cm-refresh[aria-busy='true'] .live-dot { animation: cm-beat .6s linear infinite; }
-@keyframes cm-beat { 50% { transform: scale(1.6); opacity: .5; } }
 
 /* strip of chips under the title */
 .cm-nav { position: sticky; top: 4.75rem; z-index: 20; display: flex; gap: 4px; width: max-content; max-width: 100%; margin: 0; padding: 5px; overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: rgb(var(--card) / .86); box-shadow: inset 0 0 0 1px rgb(var(--line)), var(--shadow-1); }

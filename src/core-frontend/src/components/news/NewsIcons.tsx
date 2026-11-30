@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { NewsCategory, NewsChangeKind } from '../../api';
 import { Icon } from '../../icons';
 
-/** one small inline pictogram per news category and per kind of change (colours come from news.css tone classes) */
+/** one small inline pictogram per news category and per kind of change (colours come from the nw-tone classes of the news sheets) */
 const CATEGORY_PATHS: Record<NewsCategory, ReactNode> = {
   // megaphone
   announcement: <><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,

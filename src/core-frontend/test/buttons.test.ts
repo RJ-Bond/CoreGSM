@@ -17,7 +17,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const css = ['styles/buttons.css', 'index.css', 'styles/detail.css', 'styles/servers.css', 'styles/system.css', 'styles/profile.css']
+const css = ['styles/buttons.css', 'index.css', 'styles/detail.css', 'styles/servers.css', 'styles/system.css', 'styles/profile.css', 'styles/home.css', 'styles/news.css', 'styles/admin.css']
   .map((f) => readFileSync(join(SRC, f), 'utf8'))
   .join('\n');
 const buttonsCss = readFileSync(join(SRC, 'styles/buttons.css'), 'utf8');

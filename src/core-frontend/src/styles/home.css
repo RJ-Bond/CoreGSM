@@ -1,0 +1,239 @@
+/* The main page with the servers: what only it uses. Loaded after the shared sheets (main.tsx). */
+
+/* ---------- from servers.css ---------- */
+.pulse-nums dt { font-size: var(--fs-sm); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--mute)); white-space: nowrap; }
+.pulse-nums dd small { font-size: .62em; font-weight: 600; color: rgb(var(--mute)); letter-spacing: 0; }
+.pulse-plot { position: relative; height: 72px; }
+.pulse-chart figcaption { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 10px; margin-top: 4px; font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); }
+.pulse-peak-text { color: rgb(var(--ink)); }
+@media (max-width: 560px) {
+  .pulse-icon { width: 34px; height: 34px; border-radius: var(--r-md); }
+  .pulse-title { font-size: var(--fs-base); }
+  .pulse-sub { font-size: var(--fs-xs); }
+  .pulse-nums dt { font-size: var(--fs-2xs); letter-spacing: .02em; white-space: normal; line-height: 1.15; }
+  .pulse-chart { display: none; }
+}
+/* ---------- hero: why this server ---------- */
+.hero-reason {
+  display: inline-flex; align-items: center; margin-top: 8px; padding: 3px 10px; border-radius: var(--r-pill);
+  gap: 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .01em; color: #11131f; background: rgb(255 255 255 / .92);
+}
+.hero-reason::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gc, rgb(var(--brand))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gc, rgb(var(--brand))) 35%, transparent); }
+/* servers compared on one chart */
+.cmp-chip {
+  --c: rgb(var(--brand));
+  display: inline-flex; align-items: center; gap: 7px; min-height: 30px; max-width: 16rem; padding: 3px 12px 3px 10px; border-radius: var(--r-pill);
+  font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); background: rgb(var(--soft)); transition: opacity .15s ease, background-color .15s ease;
+}
+.cmp-chip i { width: 10px; height: 10px; flex: none; border-radius: var(--r-pill); background: var(--c); }
+.cmp-rank { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.cmp-rank th { padding: 6px 8px; text-align: left; font-size: var(--fs-xs); font-weight: 650; color: rgb(var(--mute)); white-space: nowrap; }
+.cmp-rank td { padding: 8px; border-top: 1px solid rgb(var(--line)); font-weight: 600; }
+.cmp-rank td:nth-child(2) { max-width: 18rem; }
+.cmp-change { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-pill); padding: 2px 9px; font-size: var(--fs-sm); font-weight: 650; background: rgb(var(--soft)); color: rgb(var(--mute)); }
+.srv-tile .cover-scrim ~ * { position: relative; }
+/* 7: ping with a colour */
+.ping-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ok)); flex: none; }
+/* 11: the four figures of the banner are separate chips */
+.pulse-nums > div { padding: 6px 4px 6px 18px; border-left: 1px solid rgb(var(--line) / .6); }
+.pulse-nums > div:first-child { padding-left: 4px; border-left: 0; }
+@media (max-width: 899px) {
+  .pulse-nums > div { padding-left: 12px; }
+  .pulse-nums > div:first-child { padding-left: 0; }
+}
+/* pulse chart: cursor, tooltip, time labels, trend */
+.pulse-plot { touch-action: pan-y; }
+.pulse-ticks { display: flex; flex: 1; justify-content: space-between; margin: 0 8px; font-size: var(--fs-2xs); opacity: .75; }
+.pulse-trend { margin-left: 6px; font-size: var(--fs-xs); font-weight: 800; }
+.pulse-chart figcaption > span:first-child { grid-row: 2; white-space: nowrap; }
+@media (max-width: 560px) {
+  .pulse-alert-title { flex: 1 1 0; min-width: 0; }
+}
+.pulse-ok { --pulse: var(--brand); }
+.pulse-plot { height: 52px; }
+.pulse-chart-empty { min-height: 52px; }
+@media (max-width: 899px) {
+  .pulse-nums { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .pulse-state .pulse-icon svg { width: 18px; height: 18px; }
+}
+.hero3 {
+  --h3-bg: color-mix(in srgb, var(--gc, #5b4fe0) 11%, #0d0e18);
+  display: grid; grid-template-columns: minmax(340px, .95fr) minmax(0, 1.15fr); min-height: 380px; background: var(--h3-bg);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08);
+}
+.h3-l { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; padding: 26px 28px; background: linear-gradient(90deg, var(--h3-bg) 88%, transparent); }
+.h3-head h2 { font-size: 1.45rem; text-shadow: none; }
+.h3-count { padding-top: 2px; }
+.h3-sub { font-size: var(--fs-sm); }
+.h3-bar { margin-top: -2px; }
+.h3-foot { margin-top: auto; gap: 6px 16px; }
+.h3-fact { display: inline-flex; align-items: center; }
+.h3-r {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; min-width: 0;
+  background: linear-gradient(90deg, var(--h3-bg) 0, rgb(13 14 24 / 0) 30%), linear-gradient(0deg, rgb(6 8 18 / .55), rgb(6 8 18 / 0) 55%), var(--h3-cover) center / cover no-repeat, var(--h3-fallback);
+}
+.h3-actions { position: relative; z-index: 2; justify-content: flex-end; }
+.h3-chart { position: relative; z-index: 1; }
+.hero3.is-down .h3-l { gap: 16px; }
+@media (max-width: 899px) {
+  .hero3 { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .h3-r { order: -1; min-height: 190px; padding: 14px 14px 10px; background: linear-gradient(0deg, var(--h3-bg) 0, rgb(13 14 24 / 0) 55%), var(--h3-cover) center / cover no-repeat, var(--h3-fallback); }
+  .h3-l { padding: 16px 18px 18px; background: var(--h3-bg); }
+  .h3-head h2 { font-size: 1.2rem; }
+}
+@media (max-width: 639px) {
+  .h3-chart { display: none; }
+  .h3-r { min-height: 120px; }
+  .h3-foot { display: none; }
+  .hero3 .srv-names > li:nth-child(n+5):not(:last-child) { display: none; }
+}
+.hero3 .srv-names { flex-wrap: wrap; }
+
+/* ---------- from polish.css ---------- */
+.pulse-nums dd.text-ok { color: rgb(var(--ok)); }
+.pulse-nums dd.text-warn { color: rgb(var(--warn)); }
+.pulse-nums dd.text-bad { color: rgb(var(--bad)); }
+/* ---------- the servers page: the menu that shows and hides its blocks ---------- */
+.home-blocks { position: relative; }
+.home-blocks-pop { position: absolute; z-index: 30; right: 0; top: calc(100% + 8px); min-width: 15rem; display: grid; gap: 2px; padding: 8px; border-radius: var(--r-lg); background: rgb(var(--raised)); box-shadow: var(--shadow-pop), inset 0 0 0 1px rgb(var(--line)); }
+.home-blocks-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); font-weight: 700; cursor: pointer; }
+
+/* ---------- from ember.css ---------- */
+/* small captions are not made fainter by opacity: they sit on the tinted band of the hero and keep their contrast */
+:root[data-ember='1'] .pulse-ticks { opacity: 1; }
+:root[data-ember='1'] .pulse-nums > div { min-width: 0; padding: 12px 14px; border-radius: 14px; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
+:root[data-ember='1'] .pulse-nums dd { margin-top: 4px; font-size: 28px; font-weight: 800; }
+:root[data-ember='1'] .pulse-nums > div:first-child :is(dt, small) { color: rgb(255 255 255 / .88); }
+:root[data-ember='1'] .pulse-plot { height: 132px; }
+/* a problem is one line inside the figure of the servers, not a wide strip above everything */
+:root[data-ember='1'] .pulse-problem { display: block; margin-top: 4px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.3; color: rgb(var(--bad)); text-decoration: underline; text-underline-offset: 2px; }
+:root[data-ember='1'] .pulse-problem-warn { color: rgb(var(--warn)); }
+@media (max-width: 899px) {
+  :root[data-ember='1'] .pulse-chart { grid-column: 1; grid-row: auto; }
+  :root[data-ember='1'] .pulse-nums, :root[data-ember='1'] .pulse-state { grid-row: auto; }
+}
+:root[data-ember='1'] .hero3 .srv-cap > i { background: linear-gradient(90deg, rgb(var(--brand-2)), rgb(255 138 76)); border-radius: 99px; }
+:root[data-ember='1'] .hero3 .h3-foot .h3-fact:nth-child(n+3) { display: none; }
+/* ---------- the headline of the state in the card of the figures ---------- */
+:root[data-ember='1'] .pulse-state { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 2px 2px; font-size: var(--fs-lg); font-weight: 800; letter-spacing: -.01em; }
+:root[data-ember='1'] .pulse-title-link { color: rgb(var(--pulse, var(--ink))); text-decoration: underline; text-underline-offset: 3px; }
+:root[data-ember='1'] .pulse-sub { font-size: var(--fs-sm); font-weight: 600; color: rgb(var(--mute)); }
+
+/* ---------- from ember2.css ---------- */
+.pulse-y-top { top: 2px; }
+.pulse-y-bottom { bottom: 2px; }
+.pulse-plot::before { content: ''; position: absolute; inset: 50% 0 auto 0; border-top: 1px dashed rgb(var(--line)); pointer-events: none; }
+/* the chart that has no history yet keeps the place it will take */
+:root[data-ember='1'] .pulse-chart-empty { min-height: 160px; display: grid; place-items: center; }
+/* ---------- the big card of a server in the colours of the design, not of the game ---------- */
+/* the game keeps its picture on the right; the card itself, its glow and its accents are warm graphite with the orange of the look */
+:root[data-ember='1'] .hero3 {
+  --gc: rgb(var(--brand)) !important;
+  --h3-bg: color-mix(in srgb, rgb(var(--brand)) 11%, #130f0d);
+  box-shadow: var(--shadow-2), 0 22px 48px -22px rgb(var(--brand) / .45), inset 0 0 0 1px rgb(255 255 255 / .07) !important;
+}
+.hero3 .hero-peak::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--brand-2)); }
+/* the card says how it is by its colour: nearly full (amber) and a slow answer (red) */
+:root[data-ember='1'] .hero3.is-full { --h3-bg: color-mix(in srgb, rgb(var(--warn)) 12%, #130f0d); box-shadow: var(--shadow-2), 0 22px 48px -22px rgb(var(--warn) / .5), inset 0 0 0 1px rgb(var(--warn) / .35) !important; }
+:root[data-ember='1'] .hero3.is-lag { --h3-bg: color-mix(in srgb, rgb(var(--bad)) 11%, #130f0d); box-shadow: var(--shadow-2), 0 22px 48px -22px rgb(var(--bad) / .45), inset 0 0 0 1px rgb(var(--bad) / .35) !important; }
+.hero3.is-full .srv-cap > i { background: linear-gradient(90deg, rgb(var(--warn)), rgb(255 200 90)); }
+/* who is playing: the faces and names come back (a few of them, then «+N») */
+:root[data-ember='1'] .hero3 .srv-names { display: flex; }
+/* the way in: «play» and the address that copies */
+/* a server that does not answer: the pane on the right shows how long and a button instead of an empty chart */
+.h3-downpane { position: relative; z-index: 1; display: grid; justify-items: start; gap: 4px; margin-top: auto; padding: 14px 16px; border-radius: var(--emb-r-card, 18px); background: rgb(0 0 0 / .45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.h3-down-k { font-size: .8125rem; font-weight: 700; color: rgb(255 255 255 / .8); }
+.h3-down-v { font-size: 2.4rem; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; }
+.h3-down-s { margin-bottom: 6px; font-size: .8125rem; font-weight: 600; color: rgb(255 255 255 / .75); }
+/* the live dot before the figure, as on the tiles */
+:root[data-ember='1'] .hero3 .h3-count:not(.is-zero)::before { content: ''; align-self: center; width: 9px; height: 9px; margin-right: -2px; border-radius: 50%; background: rgb(var(--ok)); box-shadow: 0 0 0 0 rgb(var(--ok) / .55); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ember='1'] .hero3 .h3-count:not(.is-zero)::before { animation: emb-live 2.2s ease-out infinite; }
+}
+.home-blocks-h { margin: 8px 0 2px; font-size: .75rem; font-weight: 800; color: rgb(var(--mute)); }
+@media (max-width: 639px) {
+  .hero3 .h3-chart { display: block; }
+  .hero3 .h3-chart [class*='h-[130px]'] { height: 84px; }
+  .hero3 .h3-chart .spark-axis { display: none; }
+  .hero3 .h3-foot { display: flex; }
+}
+/* the ping is a coloured dot and a number (the bars are in the tip of the big card) */
+.ping-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+/* ---------- from visual.css ---------- */
+/* ================= the home page: more servers on the first screen ================= */
+/* the head in one line */
+.home-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.home-head h1 { margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.home-head-sub { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: rgb(var(--mute)); }
+/* the summary: one strip; the big chart on demand */
+.pulse-line { display: none; }
+.pulse.is-open .pulse-toggle span { display: inline-block; transform: rotate(180deg); }
+:root[data-ember='1'] .pulse.is-compact .pulse-nums, .pulse.is-compact .pulse-nums { grid-column: 1; grid-row: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+:root[data-ember='1'] .pulse.is-compact .pulse-nums > div { padding: 7px 10px; }
+:root[data-ember='1'] .pulse.is-compact .pulse-nums dt { font-size: var(--fs-xs); line-height: 1.2; white-space: normal; overflow-wrap: normal; min-height: 2.4em; }
+:root[data-ember='1'] .pulse.is-compact .pulse-nums dd { margin-top: 1px; font-size: 20px; }
+:root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { grid-column: 2; grid-row: auto; min-height: 0; }
+:root[data-ember='1'] .pulse.is-compact .pulse-plot, .pulse.is-compact .pulse-plot { height: 52px; }
+.pulse.is-compact .pulse-chart figcaption, .pulse.is-compact .pulse-y { display: none; }
+:root[data-ember='1'] .pulse.is-compact .pulse-chart-empty { min-height: 52px; }
+@media (max-width: 899px) {
+  :root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { display: none; }
+}
+@media (max-width: 639px) {
+  .pulse-line { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .pulse.is-open .pulse-chev { transform: rotate(180deg); }
+  .pulse-toggle { display: none; }
+  :root[data-ember='1'] .pulse.is-compact .pulse-nums, .pulse.is-compact .pulse-nums, :root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { display: none; }
+}
+/* the big card: half as tall, the way in in orange, the chart on its own dark plate */
+:root[data-ember='1'] .hero3, .hero3, :root[data-ember='1'] .hero3.is-down, .hero3.is-down { min-height: 0; }
+.hero3 .h3-l { gap: 8px; padding: 16px 20px; }
+.hero3 .h3-count [class*='text-[72px]'], :root[data-ember='1'] .hero3 .h3-count [class*='text-[72px]'] { font-size: 46px; }
+.hero3 .h3-count { padding-top: 0; }
+.h3-figs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 18px; }
+.h3-figs .h3-sub { padding-bottom: 6px; }
+.h3-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.h3-play { flex: none; }
+.hero3 .h3-foot, :root[data-ember='1'] .hero3 .h3-foot { display: none; }
+.hero3.is-down .h3-foot, :root[data-ember='1'] .hero3.is-down .h3-foot { display: flex; }
+.h3-row .srv-names, :root[data-ember='1'] .hero3 .h3-row .srv-names { flex: 1 1 12rem; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+.hero3 .h3-chart { margin: 0 10px 10px; padding: 6px 10px 2px; border-radius: 14px; background: rgb(10 8 8 / .72); }
+.hero3 .h3-chart [class*='h-[130px]'] { height: 72px; }
+/* the light theme: a warmer, lighter shade under the white text instead of near black */
+:root[data-ember='1'][data-theme='light'] .hero3 { --h3-bg: color-mix(in srgb, var(--gc, #d6420a) 34%, #46342c); }
+@media (prefers-color-scheme: light) {
+  :root[data-ember='1']:not([data-theme='dark']) .hero3 { --h3-bg: color-mix(in srgb, var(--gc, #d6420a) 34%, #46342c); }
+}
+/* the big card of a phone */
+.home-hero-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-2), inset 0 0 0 1px rgb(var(--brand) / .5); cursor: pointer; position: relative; }
+.home-hero-label { display: block; font-size: var(--fs-xs); font-weight: 800; color: rgb(var(--link)); }
+/* the silent servers and the empty ones */
+.home-down { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.home-down-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: var(--r-lg); background: rgb(var(--badbg)); color: rgb(var(--bad)); box-shadow: inset 0 0 0 1px rgb(var(--bad) / .35); }
+.home-down-row a { color: rgb(var(--ink)); }
+.home-down-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--bad)); }
+/* the servers nobody is on: one card with a row each (not tiles of two widths with a lonely half-width one), the ping and the places
+   in columns of their own so the rows line up */
+.home-quiet-list { margin: 8px 0 0; padding: 4px; list-style: none; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-1), inset 0 0 0 1px rgb(var(--line)); }
+.home-quiet-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) 4.5rem 3.75rem 32px; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: calc(var(--r-lg) - 4px); }
+.home-quiet-row:hover { background: rgb(var(--soft)); }
+.home-quiet-ping, .home-quiet-places { text-align: right; white-space: nowrap; }
+@media (max-width: 420px) {
+  .home-quiet-row { grid-template-columns: 32px minmax(0, 1fr) auto auto 28px; gap: 8px; }
+}
+.home-quiet-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+/* the names in the big card fade out at the edge instead of being cut in half; in a narrow tile the faces give way, not the ping */
+.hero3 .h3-row .srv-names .more { position: sticky; right: 0; z-index: 1; flex: none; margin-left: auto; background: rgb(var(--card)); color: rgb(var(--ink)); box-shadow: -18px 0 14px -4px rgb(20 12 10 / .85); }
+/* «Настроить»: an action at the top of the menu, not a switch */
+.home-blocks-act { width: 100%; border: 0; background: none; text-align: left; font-weight: 700; cursor: pointer; border-bottom: 1px solid rgb(var(--line)); padding-bottom: 8px; margin-bottom: 4px; }
+@media (pointer: coarse) and (min-width: 900px) {
+  .hero3, :root[data-ember='1'] .hero3 { min-height: 0; }
+  .hero3 .h3-l { gap: 10px; padding: 18px 20px; }
+  .hero3 .h3-count [class*='text-[72px]'] { font-size: 56px; }
+  .hero3 .h3-r { gap: 10px; padding: 12px 14px 10px; }
+  .hero3 .h3-chart [class*='h-[130px]'] { height: 60px; }
+  .hero3 .h3-foot { display: none; }
+}

@@ -141,7 +141,6 @@
 @media (max-width: 639px) { .pf-chip { min-height: 44px; padding-inline: 1rem; } }
 
 /* ---------- public profile ---------- */
-.pf-pub-head { margin-top: -3.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1.25rem; padding: 0 1.25rem; }
 .pf-pub-bio { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {

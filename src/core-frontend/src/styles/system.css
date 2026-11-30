@@ -13,15 +13,8 @@
 .gauge-mute .gauge-arc { stroke: rgb(var(--mute)); }
 .gauge-value { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding-top: 6%; }
 
-/* status dots in compact lists */
-.dot-ok { background: rgb(var(--ok)); }
-.dot-warn { background: rgb(var(--warn)); }
-.dot-bad { background: rgb(var(--bad)); }
-.dot-mute { background: rgb(var(--mute)); }
-
 /* ---------- UI kit page ---------- */
 .kit-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
-.kit-swatch { height: 3rem; border-radius: var(--r-md); border: 1px solid var(--tile-border); }
 .kit-icon { display: grid; justify-items: center; gap: .35rem; padding: .75rem .25rem; border-radius: var(--r-md); background: rgb(var(--soft)); color: rgb(var(--ink)); font-size: var(--fs-xs); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 .kit-icon span { color: rgb(var(--mute)); }
 /* a frame that shows a component in the other theme next to the current one */

@@ -14,7 +14,6 @@ import './index.css';
 import './styles/servers.css';
 import './styles/detail.css';
 import './styles/system.css';
-import './styles/news.css';
 import './styles/news-page.css';
 import './styles/profile.css';
 // depth, headings, background, tooltips, header and footer, reaction of link cards
@@ -26,6 +25,9 @@ import './styles/buttons.css';
 // phone layout fixes: loaded after the others, so it wins at equal specificity
 import './styles/mobile.css';
 import './styles/visual.css';
+// the areas with sheets of their own: after the shared ones. The admin area brings admin.css with its code.
+import './styles/home.css';
+import './styles/news.css';
 import './reauth';
 import App from './App';
 import { RootBoundary } from './RootBoundary';

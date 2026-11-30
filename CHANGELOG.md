@@ -47,7 +47,7 @@ interface language; the GitHub release text is built from the section of the ver
 
 ### 🔧 Прочее | Other
 - 🎨 ⚠ Классического вида больше нет: у панели одно оформление, тем, кто выбирал классический, включится оно же. Вместе с ним ушли настройки, которые в новом виде не действовали: «Акцент по игре» и игровые темы с обложкой в шапке. Цвет сообщества остаётся для картинок серверов, сводки, писем и сообщений Discord; значки вкладки и приложения — оранжевые | The classic look is gone: the panel has one design, and whoever had picked the classic one gets it too. The settings that did nothing in the new design left with it: the «game accent» and the game themes with a cover across the top. The community colour stays for server pictures, the digest, letters and Discord messages; the tab and app icons are orange
-- ⚡ Сайт открывается быстрее: тексты админки гость больше не загружает (первый заход легче примерно на 60 КБ), а каждый раздел админки подгружается, когда его открывают | The site opens faster: a guest no longer downloads the texts of the admin area (the first visit is about 60 KB lighter), and every admin section is loaded when it is opened
+- ⚡ Сайт открывается быстрее: тексты и стили админки гость больше не загружает (первый заход легче примерно на 65 КБ), а каждый раздел админки подгружается, когда его открывают | The site opens faster: a guest no longer downloads the texts and styles of the admin area (the first visit is about 65 KB lighter), and every admin section is loaded when it is opened
 
 ## 1.2.80 · 26.11.2026
 

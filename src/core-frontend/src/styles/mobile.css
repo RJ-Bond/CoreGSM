@@ -9,7 +9,6 @@ html, body { overflow-x: clip; }
 #main-content { min-width: 0; max-width: 100%; }
 /* grid and flex children may shrink below their content */
 :is(.tile, .panel, .cm-bento, .cm-hero, .cm-hero-main, .nw-page, .srv-page) { min-width: 0; }
-.nw-page { overflow-x: clip; }
 
 /* 2. a segmented control wider than its row scrolls inside itself (hidden scroll bar), and the active pill stays in sight */
 .seg { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -23,7 +22,6 @@ html, body { overflow-x: clip; }
   .cm-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px; }
   .cm-days::-webkit-scrollbar { display: none; }
   .cm-days > * { flex: none; }
-  .rp-day { min-width: 2.5rem; padding: 8px 10px; }
 }
 
 /* 4. «Сообщество»: the strip of section chips keeps its edge, fades at both sides and does not push the page */
@@ -70,14 +68,6 @@ html, body { overflow-x: clip; }
   .hc-tools { flex-wrap: wrap; gap: 6px; }
 }
 
-/* 8. admin: lists and the horizontal section row */
-.adm-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; }
-.adm-nav { scrollbar-width: none; scroll-snap-type: x proximity; }
-.adm-nav::-webkit-scrollbar { display: none; }
-.adm-nav .adm-link { scroll-snap-align: center; flex: none; }
-.adm-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
-@media (max-width: 639px) { .adm-bulk { padding: 8px; } }
-
 /* 9. dialogs as bottom sheets: a grip to drag, the sheet lifts above the on-screen keyboard */
 .sheet-grip { display: none; }
 @media (max-width: 639px) {
@@ -88,12 +78,10 @@ html, body { overflow-x: clip; }
 }
 /* the floating bottom bar steps aside while the keyboard is open, so it does not sit on top of the field */
 html.has-kb .nav-bottom { display: none; }
-html.has-kb .save-bar { bottom: calc(.75rem + var(--kb, 0px)); }
 
 /* 10. the page does not end under the floating bottom bar */
 @media (max-width: 767px) {
   #main-content { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
-  .save-bar { bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* 11. touch targets: at least 44 × 44 px of hit area, the picture itself stays as it was */
@@ -102,13 +90,11 @@ html.has-kb .save-bar { bottom: calc(.75rem + var(--kb, 0px)); }
   :is(.btn-icon, .hint-close, .cm-react, .cm-chip, .hc-chip, .nw-chip, .nw-rubric, .us-perm, .cm-nav-i, .rp-day)::after {
     content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
   }
-  .cm-react { min-height: 36px; }
   .nw-rubrics, .cm-chips { gap: 8px; }
 }
 
 /* 12. login: the form sits at the top while the keyboard is open, not glued to the bottom */
 html.has-kb :is(.auth-shell, .auth-card) { align-self: start; }
-@media (max-width: 639px) { html.has-kb .auth-showcase { display: none; } }
 
 /* 13. no network: a thin strip under the safe area */
 .net-bar { position: fixed; inset: 0 0 auto 0; z-index: 95; padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px; text-align: center; font-size: var(--fs-sm); font-weight: 800; background: rgb(var(--warn)); color: #1b1300; box-shadow: var(--shadow-2); }
@@ -124,8 +110,6 @@ html[data-lite] img[loading='lazy'] { content-visibility: auto; }
 /* 15. what the 360 px and landscape pictures showed: a clipped brand, a squeezed server name, a crowded bottom bar */
 @media (max-width: 420px) {
   .hdr-word { display: none; }
-  .srv-hero .sh-head { flex-wrap: wrap; }
-  .srv-hero .sh-actions { flex-basis: 100%; }
 }
 @media (max-width: 400px) {
   .bn-item { font-size: var(--fs-2xs); letter-spacing: -0.01em; padding-inline: 0; }
@@ -137,7 +121,7 @@ html[data-lite] img[loading='lazy'] { content-visibility: auto; }
 
 /* touch targets: small controls get at least 32 px of height on a phone; link-like ones keep their look and get a bigger hit area */
 @media (max-width: 639px) {
-  .srv-live, .cm-refresh, .cm-chip, .cn-part { min-height: 32px; }
+  .srv-live, .cm-chip, .cn-part { min-height: 32px; }
   button.hint-close { width: 32px; height: 32px; }
   .srv-addr-copy, .hint-more { position: relative; }
   .srv-addr-copy::before, .hint-more::before { content: ''; position: absolute; inset: -.55rem -.4rem; }

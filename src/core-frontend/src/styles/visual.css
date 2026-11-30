@@ -22,25 +22,7 @@
 
 /* the status page on a phone: the uptime card with a ring takes the whole row (the ring sat on the number in a half-width card) */
 @media (max-width: 639px) { .st-banner-stats > div:nth-child(3) { flex: 1 1 100%; } }
-
-/* the reasons under the health ring: «Открыть →» never breaks in two; on a phone every reason is a row of its own, the text takes the room and the action stays at the edge */
-.adm-reason-go { white-space: nowrap; }
-@media (max-width: 639px) {
-  a.adm-reason { display: flex; width: 100%; justify-content: space-between; padding-block: 5px; }
-  a.adm-reason .adm-reason-go { margin-left: auto; }
-}
-
-/* the journal of the plugin: a message as the game shows it, a problem with a stripe, the advice for an error */
-.jn-chat { padding: .55rem .8rem; border-radius: var(--r-md); background: rgb(14 14 18); color: #f1f1f4; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .jn-row.is-problem { box-shadow: inset 3px 0 0 rgb(var(--bad) / .7); padding-left: 8px; }
-.jn-row > button:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: var(--r-md); }
-.jn-advice { margin: 0; padding: .55rem .75rem; border-radius: var(--r-md); background: rgb(var(--warnbg)); color: rgb(var(--warn)); font-weight: 650; }
-
-/* icons of the admin pages that replaced emoji: they sit in a line with the words */
-.upd-chip, .upd-rel-c, .upd-note-row { display: inline-flex; align-items: center; gap: 6px; }
-.upd-note-row { display: flex; align-items: flex-start; }
-.upd-note-row > span:first-child { margin-top: 2px; flex: none; }
-.upd-step-dot svg { display: block; }
 
 /* ======================================================================================================
    The design pass: type scale, motion, lists with groups, cards with zones, tablet and wide screens
@@ -109,10 +91,6 @@ html[data-shapes='1'] .pill-warn::before { content: '!'; }
 html[data-shapes='1'] .pill-bad::before { content: '\2715'; }
 html[data-shapes='1'] .adm-grp-head i, html[data-shapes='1'] .srv-mini-dot { border-radius: 2px; }
 
-/* the key that does an item of a row menu while the menu is open */
-.row-menu-item { justify-content: space-between; gap: 14px; }
-.row-menu-kbd { flex: none; min-width: 1.5rem; padding: 1px 6px; border-radius: 6px; background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); font: inherit; font-size: var(--fs-xs); font-weight: 800; text-align: center; color: rgb(var(--mute)); }
-
 /* ---- charts: one set of colours and strokes for every chart, and one empty state ---- */
 :root {
   --chart-1: rgb(var(--brand));
@@ -130,62 +108,17 @@ html[data-shapes='1'] .adm-grp-head i, html[data-shapes='1'] .srv-mini-dot { bor
 /* the map of the land behind the page (components/MapBackground): under everything, over the page colour and its light */
 .map-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
 @media print { .map-bg { display: none; } }
-
-/* ================= the home page: more servers on the first screen ================= */
-/* the head in one line */
-.home-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
-.home-head h1 { margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
-.home-head-sub { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: rgb(var(--mute)); }
 .home-head .srv-head-actions { margin-left: auto; align-self: center; }
 html[data-page='servers'] .emb-topline { visibility: hidden; }
-
-/* the summary: one strip; the big chart on demand */
-.pulse-line { display: none; }
 .pulse-toggle { position: absolute; z-index: 3; right: 10px; top: 8px; width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgb(var(--soft)); color: rgb(var(--mute)); cursor: pointer; }
-.pulse.is-open .pulse-toggle span { display: inline-block; transform: rotate(180deg); }
 .pulse { position: relative; }
 :root[data-ember='1'] .pulse.is-compact, .pulse.is-compact { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 16px; padding: 12px 52px 12px 14px; align-items: center; }
-:root[data-ember='1'] .pulse.is-compact .pulse-nums, .pulse.is-compact .pulse-nums { grid-column: 1; grid-row: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-:root[data-ember='1'] .pulse.is-compact .pulse-nums > div { padding: 7px 10px; }
-:root[data-ember='1'] .pulse.is-compact .pulse-nums dt { font-size: var(--fs-xs); line-height: 1.2; white-space: normal; overflow-wrap: normal; min-height: 2.4em; }
-:root[data-ember='1'] .pulse.is-compact .pulse-nums dd { margin-top: 1px; font-size: 20px; }
-:root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { grid-column: 2; grid-row: auto; min-height: 0; }
-:root[data-ember='1'] .pulse.is-compact .pulse-plot, .pulse.is-compact .pulse-plot { height: 52px; }
-.pulse.is-compact .pulse-chart figcaption, .pulse.is-compact .pulse-y { display: none; }
-:root[data-ember='1'] .pulse.is-compact .pulse-chart-empty { min-height: 52px; }
 @media (max-width: 899px) {
   :root[data-ember='1'] .pulse.is-compact, .pulse.is-compact { grid-template-columns: minmax(0, 1fr); }
-  :root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { display: none; }
 }
 @media (max-width: 639px) {
-  .pulse-line { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-  .pulse.is-open .pulse-chev { transform: rotate(180deg); }
-  .pulse-toggle { display: none; }
   :root[data-ember='1'] .pulse.is-compact, .pulse.is-compact { padding: 4px 14px; }
-  :root[data-ember='1'] .pulse.is-compact .pulse-nums, .pulse.is-compact .pulse-nums, :root[data-ember='1'] .pulse.is-compact .pulse-chart, .pulse.is-compact .pulse-chart { display: none; }
 }
-
-/* the big card: half as tall, the way in in orange, the chart on its own dark plate */
-:root[data-ember='1'] .hero3, .hero3, :root[data-ember='1'] .hero3.is-down, .hero3.is-down { min-height: 0; }
-.hero3 .h3-l { gap: 8px; padding: 16px 20px; }
-.hero3 .h3-count [class*='text-[72px]'], :root[data-ember='1'] .hero3 .h3-count [class*='text-[72px]'] { font-size: 46px; }
-.hero3 .h3-count { padding-top: 0; }
-.h3-figs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 18px; }
-.h3-figs .h3-sub { padding-bottom: 6px; }
-.h3-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.h3-play { flex: none; }
-.hero3 .h3-foot, :root[data-ember='1'] .hero3 .h3-foot { display: none; }
-.hero3.is-down .h3-foot, :root[data-ember='1'] .hero3.is-down .h3-foot { display: flex; }
-.h3-row .srv-names, :root[data-ember='1'] .hero3 .h3-row .srv-names { flex: 1 1 12rem; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
-.hero3 .h3-chart { margin: 0 10px 10px; padding: 6px 10px 2px; border-radius: 14px; background: rgb(10 8 8 / .72); }
-.hero3 .h3-chart [class*='h-[130px]'] { height: 72px; }
-/* the light theme: a warmer, lighter shade under the white text instead of near black */
-:root[data-ember='1'][data-theme='light'] .hero3 { --h3-bg: color-mix(in srgb, var(--gc, #d6420a) 34%, #46342c); }
-@media (prefers-color-scheme: light) { :root[data-ember='1']:not([data-theme='dark']) .hero3 { --h3-bg: color-mix(in srgb, var(--gc, #d6420a) 34%, #46342c); } }
-
-/* the big card of a phone */
-.home-hero-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-2), inset 0 0 0 1px rgb(var(--brand) / .5); cursor: pointer; position: relative; }
-.home-hero-label { display: block; font-size: var(--fs-xs); font-weight: 800; color: rgb(var(--link)); }
 
 /* the tile: the places as a thin line along the foot of the picture */
 .srv-cover-cap { position: absolute; left: 10px; right: 10px; bottom: 6px; z-index: 2; pointer-events: none; }
@@ -198,28 +131,9 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 .srv-addr-reveal .srv-addr-full { visibility: hidden; }
 .srv-addr-copy:hover .srv-addr-say, .srv-addr-copy:focus-visible .srv-addr-say { visibility: hidden; }
 .srv-addr-copy:hover .srv-addr-full, .srv-addr-copy:focus-visible .srv-addr-full { visibility: visible; }
-
-/* the silent servers and the empty ones */
-.home-down { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
-.home-down-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: var(--r-lg); background: rgb(var(--badbg)); color: rgb(var(--bad)); box-shadow: inset 0 0 0 1px rgb(var(--bad) / .35); }
-.home-down-row a { color: rgb(var(--ink)); }
-.home-down-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--bad)); }
-/* the servers nobody is on: one card with a row each (not tiles of two widths with a lonely half-width one), the ping and the places
-   in columns of their own so the rows line up */
-.home-quiet-list { margin: 8px 0 0; padding: 4px; list-style: none; border-radius: var(--r-lg); background: rgb(var(--card)); box-shadow: var(--shadow-1), inset 0 0 0 1px rgb(var(--line)); }
-.home-quiet-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) 4.5rem 3.75rem 32px; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: calc(var(--r-lg) - 4px); }
 .home-quiet-row + .home-quiet-row { box-shadow: inset 0 1px 0 rgb(var(--line)); }
-.home-quiet-row:hover { background: rgb(var(--soft)); }
-.home-quiet-ping, .home-quiet-places { text-align: right; white-space: nowrap; }
-@media (max-width: 420px) { .home-quiet-row { grid-template-columns: 32px minmax(0, 1fr) auto auto 28px; gap: 8px; } }
-.home-quiet-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-/* the names in the big card fade out at the edge instead of being cut in half; in a narrow tile the faces give way, not the ping */
-.hero3 .h3-row .srv-names .more { position: sticky; right: 0; z-index: 1; flex: none; margin-left: auto; background: rgb(var(--card)); color: rgb(var(--ink)); box-shadow: -18px 0 14px -4px rgb(20 12 10 / .85); }
 .srv-tile .srv-count .srv-who { min-width: 0; overflow: hidden; }
 .srv-tile .srv-count > span:last-child { flex: none; }
-
-/* «Настроить»: an action at the top of the menu, not a switch */
-.home-blocks-act { width: 100%; border: 0; background: none; text-align: left; font-weight: 700; cursor: pointer; border-bottom: 1px solid rgb(var(--line)); padding-bottom: 8px; margin-bottom: 4px; }
 /* «Что нового» folded: the title of the last news after the name of the block, cut to one line */
 .srv-new-peek { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); }
 /* «обновлено …» shows only when the data is old: then it is a warning */
@@ -227,44 +141,13 @@ html[data-page='servers'] .emb-topline { visibility: hidden; }
 .srv-live.is-stale .live-dot { background: rgb(var(--warn)); animation: none; }
 /* a touch screen showing the wide layout (a phone in «desktop site»): the big card lower and tighter, the picture does not take half
    the screen */
-@media (pointer: coarse) and (min-width: 900px) {
-  .hero3, :root[data-ember='1'] .hero3 { min-height: 0; }
-  .hero3 .h3-l { gap: 10px; padding: 18px 20px; }
-  .hero3 .h3-count [class*='text-[72px]'] { font-size: 56px; }
-  .hero3 .h3-r { gap: 10px; padding: 12px 14px 10px; }
-  .hero3 .h3-chart [class*='h-[130px]'] { height: 60px; }
-  .hero3 .h3-foot { display: none; }
-}
-
-/* ================= the admin area: the content comes first ================= */
-.adm-site { display: none; }
 @media (min-width: 1100px) {
   /* one column of navigation: the strip of icons is gone, the way back to the site sits on top of the menu */
   :root[data-ember='1'][data-page='admin'] { --emb-rail: 0px; }
   :root[data-ember='1'][data-page='admin'] header.hdr.hdr { position: static; width: 0; height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
   :root[data-ember='1'][data-page='admin'] header.hdr > a, :root[data-ember='1'][data-page='admin'] .hdr .seg.hdr-nav { display: none; }
-  :root[data-ember='1'][data-page='admin'] .adm-site { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; margin-bottom: 6px; border-radius: 12px; font-weight: 800; color: rgb(var(--mute)); }
-  :root[data-ember='1'][data-page='admin'] .adm-site:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
-  :root[data-ember='1'][data-page='admin'] nav.adm-nav.adm-rail .adm-site .adm-lbl { display: none; }
   :root[data-ember='1'][data-page='admin'] .app-wrap { padding-top: 70px; }
 }
 :root[data-page='admin'] .app-wrap h1.text-2xl { font-size: 1.5rem; }
 :root[data-page='admin'] .app-wrap .ph-ico { width: 36px; height: 36px; }
 html[data-page='admin'] .map-bg { opacity: .35; }
-
-/* the health of the panel: ring and the list beside it */
-.adm-health { flex-wrap: wrap; align-items: flex-start; padding: 18px 20px; }
-
-/* the table of servers: a stripe only where something is wrong */
-.adm-table tbody tr[data-state='on'] td:first-child, :root[data-ember='1'] .adm-table tbody tr[data-state='on'] td:first-child { box-shadow: inset 0 1px 0 rgb(var(--line)), inset 0 -1px 0 rgb(var(--line)); }
-.adm-table tbody tr[data-state]:hover td { filter: brightness(1.12); }
-.adm-card, .adm-card[data-state='on'] { box-shadow: var(--shadow-1); }
-.adm-card-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--mute)); }
-.adm-card-dot.is-on { background: rgb(var(--ok)); }
-.adm-card-dot.is-off { background: rgb(var(--bad)); }
-.adm-card-dot.is-lag { background: rgb(var(--warn)); }
-.adm-card-dot.is-maint { background: rgb(var(--link)); }
-
-/* a part of a page that cannot work yet (no token of the bot): seen, but plainly off */
-.adm-off { min-width: 0; margin: 0; padding: 0; border: 0; }
-.adm-off:disabled { opacity: .55; }

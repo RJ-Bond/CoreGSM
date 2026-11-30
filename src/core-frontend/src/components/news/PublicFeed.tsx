@@ -110,7 +110,7 @@ export function coverStyle(c: Card, servers: Server[] | null | undefined, small 
   return { background: defaultCoverBackground({ game: c.game, statusServerIds: c.statusIds, servers, category: c.category }, small) };
 }
 
-/** no picture and no game: the panel draws the cover itself (see .nw-gen in news-page.css) */
+/** no picture and no game: the panel draws the cover itself (see .nw-gen in the style sheets) */
 export const hasGeneratedCover = (c: Card, servers: Server[] | null | undefined): boolean =>
   isGeneratedCover({ image: c.image, game: c.game, statusServerIds: c.statusIds, servers });
 

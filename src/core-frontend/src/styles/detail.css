@@ -27,9 +27,6 @@
 /* the ping's quality: white text (readable on any cover) and a coloured light in front of it */
 .pp-v > :is(.pp-tone-ok, .pp-tone-warn, .pp-tone-bad) { display: inline-flex; align-items: center; gap: 7px; color: #fff; white-space: normal; overflow: visible; }
 :is(.pp-tone-ok, .pp-tone-warn, .pp-tone-bad)::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: var(--r-pill); background: var(--tone); box-shadow: 0 0 0 3px rgb(0 0 0 / .25), 0 0 10px var(--tone); }
-.pp-tone-ok { --tone: #4ade80; }
-.pp-tone-warn { --tone: #facc15; }
-.pp-tone-bad { --tone: #f87171; }
 @media (min-width: 640px) { .pp { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pp-i.wide { grid-column: span 2; } }
 @media (min-width: 1024px) { .pp { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
@@ -126,7 +123,6 @@
 
 /* ---------- compact passport ---------- */
 /* up to five facts, only those the server reports: the cells share the row whatever their number */
-.pp.pp-main { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
 .pp-more-btn {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--r-pill);
   font-size: var(--fs-sm); font-weight: 650; color: rgba(255, 255, 255, 0.95); background: rgba(8, 10, 20, 0.22); transition: background-color .15s ease;
@@ -291,7 +287,6 @@ html[data-motion='reduce'] :is(.srv-more-item, .pp-more-btn) { transition: none 
 .srv-addr-btn { font-family: var(--font-mono); font-weight: 600; max-width: 100%; }
 @media (max-width: 639px) { .srv-addr-btn { min-width: 0; max-width: 100%; } }
 /* reviews: an empty block is one line */
-.rv-none { margin: 0; font-weight: 600; color: rgb(var(--mute)); }
 
 /* the name and the players in the sticky tab bar (wide screens, once the banner is scrolled away) */
 .srv-mini-wrap { display: none; }
@@ -630,7 +625,6 @@ html[data-motion='reduce'] :is(.srv-record, .srv-swipe-hint, .srv-slots-bar > i.
 /* the chart: the hints that repeat what the chart does are quiet */
 .hc-tip { display: none; }
 .hc-legend { opacity: .8; }
-@media (min-width: 1024px) { .srv-shell .srv-page .h-\[320px\], .srv-shell .hc-svg { max-height: 300px; } }
 @media (min-width: 1024px) { .srv-shell .srv-who { background: none; padding-left: 0; } .srv-shell .srv-who:hover { background: none; } }
 
 /* ---------- the server page «Sidebar», polish 2 ---------- */

@@ -58,10 +58,6 @@ html[data-motion='reduce'] .stagger > * { animation: none !important; }
 
 /* ---------- 8. footer: the project, the sections, the panel ---------- */
 footer.app-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; justify-content: stretch; gap: 20px 32px; padding: 22px 0 8px; }
-.app-foot-col { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.app-foot-title { margin: 0; font-size: var(--fs-xs); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--mute)); }
-.app-foot-note { margin: 0; font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: rgb(var(--mute)); }
-.app-foot .app-foot-links { display: grid; gap: 6px; }
 .app-foot-status { display: inline-flex; align-items: center; gap: 8px; }
 .app-foot-status > i { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ok)); box-shadow: 0 0 0 3px rgb(var(--ok) / .18); }
 @media (max-width: 719px) { footer.app-foot { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
@@ -96,9 +92,6 @@ a.tile:active, a.panel:active, button.tile:active, [role='link'].tile:active { t
 .srv-off-fig { display: grid; justify-items: start; gap: 8px; margin-block: auto; padding-block: 10px; }
 .srv-off-fig > b { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; color: rgb(var(--mute)); opacity: .75; }
 .srv-off-fig > i { display: block; width: 100%; height: 0; border-top: 2px dashed rgb(var(--bad) / .45); }
-.pulse-nums dd.text-ok { color: rgb(var(--ok)); }
-.pulse-nums dd.text-warn { color: rgb(var(--warn)); }
-.pulse-nums dd.text-bad { color: rgb(var(--bad)); }
 
 /* ---------- server page: the chart has one row of tools; the cards of the left column stretch to the player list ---------- */
 .hc-save { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border: 0; border-radius: var(--r-md); background: rgb(var(--soft)); color: rgb(var(--link)); cursor: pointer; }
@@ -118,10 +111,6 @@ a.tile:active, a.panel:active, button.tile:active, [role='link'].tile:active { t
 .ne-h { display: flex; align-items: center; gap: .75rem; font-size: var(--fs-md); color: rgb(var(--ink)); letter-spacing: 0; }
 .ne-h::after { content: ''; flex: 1; height: 1px; background: rgb(var(--line)); }
 .ne-h-n { order: 2; min-width: 1.5rem; padding: 1px 8px; border-radius: var(--r-pill); background: rgb(var(--soft)); font-size: var(--fs-xs); font-weight: 800; text-align: center; color: rgb(var(--mute)); }
-@media (min-width: 1100px) { .nw-aside { top: 5.75rem; } }
-.nw-live a { flex-wrap: wrap; row-gap: 4px; }
-.nw-live-bar { flex: 1 0 100%; height: 3px; margin: -4px 0 6px 1.05rem; border-radius: 2px; background: rgb(var(--soft)); overflow: hidden; }
-.nw-live-bar > i { display: block; height: 100%; border-radius: inherit; background: rgb(var(--ok)); }
 
 /* ---------- status: a day with no data is hatched, not an empty outline ---------- */
 .st-day:not(.is-ok):not(.is-blip):not(.is-warn):not(.is-bad):not(.is-planned) {
@@ -137,19 +126,9 @@ a.tile:active, a.panel:active, button.tile:active, [role='link'].tile:active { t
 .cm-unit { margin-left: 4px; font-size: var(--fs-xs); font-weight: 700; color: rgb(var(--mute)); }
 .cm-delta { white-space: nowrap; }
 .cm-top-hint { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-lg); background: rgb(var(--soft)); font-size: var(--fs-sm); font-weight: 700; color: rgb(var(--mute)); }
-
-/* ---------- admin: the road of the first steps as a chain; the group titles of the side menu are readable ---------- */
-.start-chain { display: flex; align-items: flex-start; gap: 0; margin: 0; padding: 0; list-style: none; }
-.start-chain > li { position: relative; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 6px; text-align: center; }
-.start-chain > li + li::before { content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 3px; border-radius: 2px; background: rgb(var(--line)); z-index: 0; }
-.start-chain > li.is-done + li::before { background: rgb(var(--ok)); }
-.start-chain-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgb(var(--soft)); font-size: var(--fs-sm); font-weight: 800; color: rgb(var(--mute)); box-shadow: 0 0 0 3px rgb(var(--card)); }
 .start-chain > li.is-done .start-chain-dot { background: rgb(var(--ok)); color: #fff; }
 .start-chain > li.is-current .start-chain-dot { background: rgb(var(--brand)); color: #fff; }
-.start-chain-name { max-width: 100%; font-size: var(--fs-xs); font-weight: 700; color: rgb(var(--mute)); overflow-wrap: anywhere; }
-.start-chain > li.is-current .start-chain-name { color: rgb(var(--ink)); }
 .adm-group-title { font-size: var(--fs-xs); color: rgb(var(--ink) / .62); letter-spacing: .08em; }
-.adm-badge { min-width: 1.25rem; }
 
 .cm-hero-stats dd .cm-delta { display: flex; margin-top: 2px; font-weight: 800; }
 
@@ -163,9 +142,6 @@ a.tile:active, a.panel:active, button.tile:active, [role='link'].tile:active { t
 /* charts read well on a light page: a firmer line and a visible area */
 :root[data-theme='light'] .hc-line { stroke-width: 3; }
 :root[data-theme='light'] .hc-wrap svg path[fill]:not([fill='none']) { fill-opacity: .9; }
-
-/* ---------- icon buttons in rows are easier to hit ---------- */
-.adm-table .row-act { --b-i: 2.25rem; }
 .row-act, .btn-icon-sm { min-width: 36px; min-height: 36px; }
 
 /* ---------- sign-in: pictures in the fields, a greeting for a returning person, a summary on a narrow screen ---------- */
@@ -175,14 +151,7 @@ a.tile:active, a.panel:active, button.tile:active, [role='link'].tile:active { t
 .auth-summary { display: flex; align-items: center; gap: 12px; margin: 0; padding: 7px 16px; border-radius: var(--r-pill); background: rgb(var(--card) / .8); box-shadow: inset 0 0 0 1px rgb(var(--line)); font-size: var(--fs-sm); font-weight: 650; color: rgb(var(--mute)); }
 .auth-summary b { color: rgb(var(--ink)); font-weight: 800; }
 .auth-summary > i { width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--mute) / .6); }
-
-/* ---------- admin servers table: the poll button shows on hover, columns drop by priority as the table narrows ---------- */
-.adm-table tbody tr:not(:hover):not(:focus-within) .row-act-hover { opacity: 0; }
-@media (hover: none) { .adm-table .row-act-hover { opacity: 1 !important; } }
 .row-act-hover { transition: opacity .15s ease; }
-.tile.adm-tablewrap { container: admtbl / inline-size; }
-@container admtbl (max-width: 1180px) { .adm-c-h24 { display: none; } }
-@container admtbl (max-width: 980px) { .adm-c-up { display: none; } }
 
 /* ---------- phones: the thin bar of the server page ---------- */
 .srv-mini { position: fixed; z-index: 45; left: 12px; right: 12px; top: 8px; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border-radius: var(--r-xl); transform: translateY(-160%); opacity: 0; pointer-events: none; transition: transform .25s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
@@ -197,33 +166,15 @@ html[data-motion='reduce'] .srv-mini { transition: none; }
 /* ---------- type: six steps of size are in the tokens; headings share one rhythm and every changing number has equal-width digits ---------- */
 h1, h2, h3 { line-height: 1.2; }
 h4, h5, h6 { line-height: 1.3; }
-dd, .stat-v, .pf-tile-v, .srv-count, .pulse-nums dd, .cm-hero-stats dd, .upd-ver-n, time, .tabular { font-variant-numeric: tabular-nums; }
+dd, .stat-v, .pf-tile-v, .srv-count, .pulse-nums dd, .cm-hero-stats dd, .upd-ver-n, time { font-variant-numeric: tabular-nums; }
 .hdr-motion[aria-pressed='true'] { color: rgb(var(--link)); background: rgb(var(--brand) / .14); }
 
 /* ---------- keyboard focus: a ring that reads on a gradient too (a white line inside, a dark one outside) ---------- */
 .btn-on-grad:focus-visible, .btn-ghost-on-grad:focus-visible, .upd-link:focus-visible, .upd-more-btn:focus-visible, .ub-close:focus-visible, .btn-cta:focus-visible {
   box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgb(0 0 0 / .65) !important;
 }
-
-/* ---------- «what is new»: a card for every version, the newest open ---------- */
-.upd-rel { border-radius: var(--r-xl); background: rgb(var(--soft)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
-.upd-rel + .upd-rel { margin-top: 12px; }
-.upd-rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 16px; list-style: none; cursor: pointer; }
-.upd-rel-head::-webkit-details-marker { display: none; }
-.upd-rel-ver { font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
 /* «Не выпущено» is words, not a number: the mono font made its space look double */
 .upd-rel-ver.is-words { font-family: inherit; }
-
-/* the title of a day in a long list (journals) stays in sight while it scrolls — under the floating header of a phone or a narrow
-   screen, at the very top where the header is a side column (the wide look with the map) */
-.day-sticky { position: sticky; top: calc(4.25rem + env(safe-area-inset-top, 0px)); }
-@media (min-width: 640px) { .day-sticky { top: 4.75rem; } }
-@media (min-width: 1100px) { :root[data-ember='1'] .day-sticky { top: 0; } }
-.upd-rel-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-.upd-rel-c { padding: 2px 10px; border-radius: var(--r-pill); background: rgb(var(--card)); font-size: var(--fs-sm); font-weight: 800; }
-.upd-rel-chev { flex: none; transition: transform .2s; color: rgb(var(--mute)); }
-.upd-rel[open] > .upd-rel-head .upd-rel-chev { transform: rotate(180deg); }
-.upd-rel > div { padding: 0 16px 14px; }
 
 /* ---------- a page that is not found: where else to go ---------- */
 .nf-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; width: 100%; margin-top: 8px; font-size: var(--fs-sm); font-weight: 700; color: rgb(var(--mute)); }
@@ -231,11 +182,6 @@ dd, .stat-v, .pf-tile-v, .srv-count, .pulse-nums dd, .cm-hero-stats dd, .upd-ver
 
 /* the dashed average line over the small curve of a tile */
 .spark-avg { position: absolute; left: 2px; right: 2px; height: 0; border-top: 1.5px dashed rgb(var(--mute) / .7); pointer-events: none; }
-
-/* ---------- the servers page: the menu that shows and hides its blocks ---------- */
-.home-blocks { position: relative; }
-.home-blocks-pop { position: absolute; z-index: 30; right: 0; top: calc(100% + 8px); min-width: 15rem; display: grid; gap: 2px; padding: 8px; border-radius: var(--r-lg); background: rgb(var(--raised)); box-shadow: var(--shadow-pop), inset 0 0 0 1px rgb(var(--line)); }
-.home-blocks-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); font-weight: 700; cursor: pointer; }
 .home-blocks-row:hover { background: rgb(var(--soft)); }
 
 /* ---------- icons: every line icon has round ends and joins, so a stray one drawn without them does not stand out ---------- */
@@ -244,7 +190,7 @@ svg[stroke='currentColor'] { stroke-linecap: round; stroke-linejoin: round; }
 /* ---------- on paper: no header, bars or decoration; cards are plain boxes that are not cut across pages ---------- */
 @media print {
   body { background: #fff !important; color: #000 !important; }
-  .hdr, .nav-bottom, .srv-mini, .toaster, .tour-pop, .net-bar, .route-progress, .hdr-motion, .upd-more, .home-blocks, .skeleton, .live-dot { display: none !important; }
+  .hdr, .nav-bottom, .srv-mini, .toaster, .net-bar, .route-progress, .hdr-motion, .upd-more, .home-blocks, .skeleton, .live-dot { display: none !important; }
   footer.app-foot { grid-template-columns: repeat(3, 1fr); border-top: 1px solid #bbb; }
   .tile, .panel { box-shadow: none !important; background: #fff !important; border: 1px solid #bbb !important; break-inside: avoid; }
   .tile *, .panel * { color: #000 !important; }
@@ -265,10 +211,6 @@ svg[stroke='currentColor'] { stroke-linecap: round; stroke-linejoin: round; }
 /* 3. status pills: a dot and a word in a normal case, a little smaller than the buttons */
 .pill { font-size: var(--fs-sm); font-weight: 650; padding: 2px 9px; }
 .pill::before { width: 6px; height: 6px; }
-
-/* 29. the search in a table head and a text field are one height */
-.adm-search { min-height: 2.5rem; }
-.adm-search input { height: 2.375rem; }
 .input { min-height: 2.5rem; }
 
 /* 33. counters beside a tab or a heading: readable, not a ghost */
@@ -297,13 +239,8 @@ svg[stroke='currentColor'] { stroke-linecap: round; stroke-linejoin: round; }
 footer.app-foot.app-foot-compact { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; padding: 14px 16px; margin-top: 12px; font-size: var(--fs-sm); color: rgb(var(--mute)); }
 footer.app-foot.app-foot-compact .app-foot-ver { display: inline-flex; align-items: center; gap: 4px; }
 
-/* 9. a dot and a number in the side menu sit on one axis and have one weight */
-.adm-dot { width: 10px; height: 10px; margin-right: 5px; }
-.adm-badge { margin-right: 0; }
-
 /* 10. a row of the server table opens by a wide target, with a visible arrow */
 .adm-table .adm-expand { min-width: 28px; min-height: 28px; display: inline-grid; place-items: center; border-radius: var(--r-md); color: rgb(var(--mute)); }
-.adm-table .adm-expand:hover { background: rgb(var(--soft)); color: rgb(var(--ink)); }
 
 /* a folded run of the same entry */
 .cm-more { display: inline-block; padding: 0 8px; border-radius: var(--r-pill); background: rgb(var(--ink) / .1); font-size: var(--fs-xs); font-weight: 700; color: rgb(var(--mute)); }
