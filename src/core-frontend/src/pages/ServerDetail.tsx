@@ -2,7 +2,6 @@ import { rememberPaletteRecent, rememberServer } from '../ui/recent';
 import { haptic } from '../ui/haptic';
 import PlayersBars from '../components/server/PlayersBars';
 import ChartTable, { bucketFor, bucketRows } from '../components/ChartTable';
-import { useAppearance } from '../appearance';
 import { setPageTitleDetail } from '../pageTitle';
 import ServerReviews from '../components/server/Reviews';
 import { eventFacts, whenShort, type EventKind } from '../components/server/serverLogic';
@@ -34,7 +33,7 @@ import PinnedNotice, { type ServerNotice } from '../components/server/Notice';
 import ServerNews from '../components/server/ServerNews';
 import MoreMenu, { type MoreItem } from '../components/server/MoreMenu';
 import { gameAccent, isFullNow, offlineSince } from '../components/server/serverLogic';
-import { calmSeriesColor, useCoverAccent } from '../components/server/coverAccent';
+import { useCoverAccent } from '../components/server/coverAccent';
 import { nextUsualPeak } from '../components/servers/heroLogic';
 import ServerTabs, { TAB_LIST, panelDomId, tabDomId } from '../components/server/ServerTabs';
 import { AddrCopy } from '../components/servers/serverUi';
@@ -236,8 +235,6 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
     return () => io.disconnect();
   });
   const [prefs] = useState(readPrefs);
-  const [look] = useAppearance();
-  const ember = look.ember;
   const [hours, setHours] = useState(prefs.hours);
   const [series, setSeries] = useState<Series>(prefs.series);
   useEffect(() => {
@@ -476,10 +473,10 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
   // a server that is down: instead of a chart of zeros, since when and why plus the availability strip
   const down = !s.online && s.hasStatus;
   const outage = down ? offlineSince(events, points) : null;
-  const chartEl = (withSeries: boolean) => ember && !withSeries ? (
+  const chartEl = (withSeries: boolean) => !withSeries ? (
     <PlayersBars points={points} hours={data.hours} max={s.maxPlayers} now={nowTs} baseline={data.baseline ?? null} />
   ) : (
-    <HistoryChart points={points} hours={data.hours} events={events} title={s.name} game={gameLabel(s.game)} max={s.maxPlayers} color={series === 'ping' ? 'rgb(var(--link))' : ember ? 'rgb(var(--brand-2))' : calmSeriesColor(accent)} series={withSeries ? series : 'players'} loading={chartLoading} baseline={data.baseline ?? null} />
+    <HistoryChart points={points} hours={data.hours} events={events} title={s.name} game={gameLabel(s.game)} max={s.maxPlayers} color={series === 'ping' ? 'rgb(var(--link))' : 'rgb(var(--brand-2))'} series={withSeries ? series : 'players'} loading={chartLoading} baseline={data.baseline ?? null} />
   );
   const chartTile = (i: number, withSeries: boolean, span = 'lg:col-span-12') => (
     <SectionCard
@@ -579,7 +576,7 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
           </SectionCard>
           {chartTile(1, false, 'lg:col-span-12')}
           <SectionCard id="ov-players" state={sections} className="lg:col-span-12" style={stagger(3)} title={<span className="inline-flex items-center whitespace-nowrap">{t('d2.pl.inGame2')}{playerCountBadge}</span>}>
-            <PlayersList {...playersProps} limit={ember ? 12 : 8} moreHref={tabHref(id, 'players')} />
+            <PlayersList {...playersProps} limit={12} moreHref={tabHref(id, 'players')} />
           </SectionCard>
           {/* what happened and what players say: below the main things, side by side */}
           <SectionCard id="ov-events" state={sections} className={`lg:col-span-7 ${events.length === 0 ? 'max-lg:hidden' : ''}`} style={stagger(3)} title={t('d2.sd.recent')}>

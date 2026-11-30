@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import { AccentPicker } from '../components/AccentPicker';
 import { BtnSpinner } from '../components/Button';
 import { SplitButton } from '../components/SplitButton';
 import { Gauge } from '../components/Gauge';
@@ -40,7 +39,7 @@ const DESIGN_LOG = {
 };
 const PALETTE_TEXT = {
   title: 'Палитра',
-  note: 'Цвета панели по именам токенов: в светлой и тёмной теме, в классике и в Ember (вид выбирается в профиле). Цвет текста и фона берётся из токена, не из HEX.',
+  note: 'Цвета панели по именам токенов: в светлой и тёмной теме. Цвет текста и фона берётся из токена, не из HEX.',
   surfaces: 'Поверхности и линии',
   tones: 'Акцент и состояния',
 };
@@ -351,7 +350,6 @@ export default function UiKitPage() {
           <button type="button" className="chip-filter on">Фильтр включён</button>
           <button type="button" className="chip-filter">Фильтр</button>
         </Row>
-        <AccentPicker />
       </Block>
 
       <Block title="Карточки и панели">

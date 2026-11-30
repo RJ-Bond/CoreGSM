@@ -242,12 +242,11 @@ await scenario('12 a news item that names a server shows on the page of that ser
   await page.getByRole('button', { name: 'Карточки' }).first().click();
 });
 
-await scenario('14 a reload keeps the look of the community from the first paint (no second of the classic one)', async () => {
-  ok(await call('/api/branding/look', { method: 'PUT', token: state.adminToken, body: { look: 'ember' } }), 'default look');
+await scenario('14 the look is there from the first paint and never taken off during a load', async () => {
   const fresh = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ru-RU' });
-  // the visitor has been here: the default look is remembered, nothing else; the script records every change of the attribute
+  // an older version remembered the removed classic look: nothing of that matters now
   await fresh.addInitScript(() => {
-    try { localStorage.setItem('coregsm_look_default', 'ember'); localStorage.setItem('coregsm_theme', 'dark'); } catch { /* ignore */ }
+    try { localStorage.setItem('coregsm_look', '0'); localStorage.setItem('coregsm_theme', 'dark'); } catch { /* ignore */ }
     window.__lookLog = [];
     new MutationObserver(() => window.__lookLog.push(document.documentElement.getAttribute('data-ember'))).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-ember'] });
   });
@@ -257,10 +256,9 @@ await scenario('14 a reload keeps the look of the community from the first paint
   await fp.waitForTimeout(500);
   const log = await fp.evaluate(() => window.__lookLog);
   const now = await fp.evaluate(() => document.documentElement.getAttribute('data-ember'));
-  check(now === '1', 'the page is not in the Ember look after the load');
-  check(!log.includes(null), 'the Ember look was taken off for a while during the load: ' + JSON.stringify(log));
+  check(now === '1', 'the page lost the mark of the look after the load');
+  check(!log.includes(null), 'the look was taken off for a while during the load: ' + JSON.stringify(log));
   await fresh.close();
-  ok(await call('/api/branding/look', { method: 'PUT', token: state.adminToken, body: { look: 'classic' } }), 'default look back');
 });
 
 await scenario('13 the public and admin pages open without script errors', async () => {

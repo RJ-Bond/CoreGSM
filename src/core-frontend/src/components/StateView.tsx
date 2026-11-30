@@ -3,7 +3,6 @@ import { ApiError } from '../api';
 import { t } from '../i18n';
 import { Icon, IconError, IconInfo, IconSearch, IconShield } from '../icons';
 import { EmptyArt, type ArtScene } from './EmptyArt';
-import { useAppearance } from '../appearance';
 
 /**
  * One family of «nothing here» screens: empty list, load error (with «Повторить»), no access, not found, no connection.
@@ -16,7 +15,7 @@ const IconOffline = ({ size = 28 }: { size?: number }) => (
   <Icon size={size}><path d="M3 3l18 18M5 12.5a10 10 0 0 1 3.3-2.2M10.6 6.2A14 14 0 0 1 22 10M8.5 16a5 5 0 0 1 5.6-1.2M12 20h.01" /></Icon>
 );
 
-/** the Ember look: a warm ember in a soft round, instead of the icon tile (empty lists and not-found pages) */
+/** a warm ember in a soft round, instead of the icon tile (empty lists and not-found pages) */
 export function EmberArt() {
   return (
     <svg className="state-ember" width="84" height="84" viewBox="0 0 84 84" fill="none" aria-hidden>
@@ -69,7 +68,6 @@ export function StateView({
   heading?: 'h1' | 'h2' | 'h3';
   children?: ReactNode;
 }) {
-  const [{ ember }] = useAppearance();
   const head = title ?? t(`state.${kind}.title`);
   const body = text ?? t(`state.${kind}.text`);
   const alert = kind === 'error' || kind === 'forbidden';
@@ -80,8 +78,8 @@ export function StateView({
       role={alert ? 'alert' : 'status'}
       data-state={kind}
     >
-      {/* the Ember look: every empty list has the same picture (an ember), the pages that bring their own art (404) keep it */}
-      {scene ? <div className="mb-1"><EmptyArt scene={scene} /></div> : (ember && kind === 'empty' ? null : art) ?? (ember && (kind === 'empty' || kind === 'notfound') ? <div className="mb-1 text-link"><EmberArt /></div> : <div className={`mb-1 grid h-14 w-14 place-items-center rounded-3xl ${TILE[kind]}`}><KindIcon kind={kind} /></div>)}
+      {/* every empty list has the same picture (an ember); the pages that bring their own art (404) keep it */}
+      {scene ? <div className="mb-1"><EmptyArt scene={scene} /></div> : (kind === 'empty' ? null : art) ?? (kind === 'empty' || kind === 'notfound' ? <div className="mb-1 text-link"><EmberArt /></div> : <div className={`mb-1 grid h-14 w-14 place-items-center rounded-3xl ${TILE[kind]}`}><KindIcon kind={kind} /></div>)}
       <H className={heading === 'h1' ? 'text-2xl font-extrabold tracking-[-0.02em]' : 'text-lg font-black'}>{head}</H>
       {body && <p className="max-w-sm font-semibold text-mute">{body}</p>}
       {(onRetry || action || children) && (

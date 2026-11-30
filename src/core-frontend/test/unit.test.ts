@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLACK, WHITE, brandVars, contrast, ensureContrast, parseHex, parseTriplet, type RGB } from '../src/colors';
+import { BLACK, WHITE, contrast, ensureContrast, parseHex, parseTriplet } from '../src/colors';
 import { blank, fromPayload, toPayload, LIMITS, payloadKey } from '../src/components/news/model';
 import { normalizePrefs } from '../src/i18n';
 import ruPublic from '../src/locales/ru';
@@ -25,18 +25,6 @@ describe('colors', () => {
     expect(contrast(c, WHITE)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('keeps white text on the brand fill and the link readable, for any brand colour, in both themes', () => {
-    const card: Record<'light' | 'dark', RGB> = { light: WHITE, dark: [23, 24, 29] };
-    const soft: Record<'light' | 'dark', RGB> = { light: [238, 240, 244], dark: [33, 34, 41] };
-    for (const color of ['#4f46e5', '#f5b01e', '#7c3aed', '#ffffff', '#000000', '#22c55e', '#ff0066']) {
-      for (const theme of ['light', 'dark'] as const) {
-        const v = brandVars(color, undefined, theme === 'dark', card[theme], soft[theme]);
-        expect(contrast(WHITE, v.fill), `${color} fill (${theme})`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(v.link, card[theme]), `${color} link on card (${theme})`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(v.link, soft[theme]), `${color} link on soft (${theme})`).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
 });
 
 describe('news editor model', () => {

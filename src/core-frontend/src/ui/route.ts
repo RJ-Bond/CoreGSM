@@ -37,14 +37,14 @@ const listeners = new Set<(r: Route) => void>();
 let now: Route | null = null;
 
 /**
- * The Ember look on a wide screen changes a page inside a View Transition: the old page fades up, the new one rises, and the
- * avatar of a server travels between its card and its page. Not on a phone and not in the classic look: there the glass header
+ * A wide screen changes a page inside a View Transition: the old page fades up, the new one rises, and the
+ * avatar of a server travels between its card and its page. Not on a phone: there the glass header
  * and the bottom bar (backdrop-filter) were captured as separate layers and flashed as a black rectangle.
  */
 const wantsTransition = () => {
   if (typeof document === 'undefined') return false;
   const root = document.documentElement;
-  return root.dataset.ember === '1' && !root.hasAttribute('data-lite') && window.matchMedia?.('(min-width: 1100px)').matches === true;
+  return !root.hasAttribute('data-lite') && window.matchMedia?.('(min-width: 1100px)').matches === true;
 };
 const VT_AVATAR = 'srv-avatar';
 /** the server whose avatar travels: the one opened (list -> page) or the one left (page -> list) */

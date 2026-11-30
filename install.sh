@@ -29,9 +29,9 @@ else
   APP_DIR=/opt/coregsm
 fi
 # set by tools/build-installer.sh: hash of all files embedded below (compared with version.txt in the repo)
-COREGSM_BUILD="d6446d9ceb5a"
+COREGSM_BUILD="23d558219e4d"
 # the readable version of this build (VERSION + counter), shown in the panel
-COREGSM_VERSION="1.3.6"
+COREGSM_VERSION="1.3.7"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- colours ----------
@@ -16431,7 +16431,6 @@ const RULES: Rule[] = [
   { m: 'PUT', re: /^\/api\/access$/, label: 'Изменён доступ к панели', detail: (r) => [r.body?.publicPanel !== undefined ? `открыта: ${r.body.publicPanel ? 'да' : 'нет'}` : '', r.body?.registration !== undefined ? `регистрация: ${r.body.registration ? 'да' : 'нет'}` : ''].filter(Boolean).join(', ') },
   { m: 'PUT', re: /^\/api\/branding$/, label: 'Изменено оформление', detail: (r) => s(r.body?.name, 32) },
   { m: 'PUT', re: /^\/api\/branding\/logo$/, label: 'Загружен логотип' },
-  { m: 'PUT', re: /^\/api\/branding\/look$/, label: 'Изменено оформление по умолчанию', detail: (r) => s(r.body?.look, 12) },
   { m: 'DELETE', re: /^\/api\/branding\/logo$/, label: 'Сброшен логотип' },
   { m: 'POST', re: /^\/api\/update\/apply$/, label: 'Запущено обновление панели' },
   { m: 'POST', re: /^\/api\/update\/rollback$/, label: 'Запущен откат панели' },
@@ -16751,7 +16750,7 @@ __COREGSM_EOF__
  * history of the settings. Never a secret, never a counter or a timestamp of this panel. (No imports here: db.ts uses it.)
  */
 export const PORTABLE_SETTINGS = [
-  'alerts_enabled', 'alerts_channel', 'alerts_system_channel', 'default_look', 'alerts_after_min', 'alerts_mention', 'alerts_smart_low', 'alerts_smart_ping', 'alerts_smart_full',
+  'alerts_enabled', 'alerts_channel', 'alerts_system_channel', 'alerts_after_min', 'alerts_mention', 'alerts_smart_low', 'alerts_smart_ping', 'alerts_smart_full',
   'digest_enabled', 'digest_channel', 'digest_weekday', 'digest_hour', 'digest_theme',
   'brand_name', 'brand_color', 'brand_preset', 'default_theme', 'game_theme',
   'news_channel_id', 'news_test_channel_id', 'embed_players_shown',
@@ -17096,10 +17095,8 @@ export const rulesText = () => getSetting('rules_text') ?? '';
 export const LOGO_PATH = path.join(path.dirname(process.env.DB_PATH ?? './data/coregsm.db'), 'brand-logo');
 export const LOGO_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 export const logoFile = () => Object.values(LOGO_TYPES).map((e) => `${LOGO_PATH}.${e}`).find((f) => fs.existsSync(f)) ?? null;
-/** does the community use the Ember look by default (graphite and orange): then its pictures and messages are drawn in it */
-export const emberLook = (): boolean => getSetting('default_look') === 'ember';
-/** the accent of a community that has not chosen a colour of its own: violet, or orange in the Ember look */
-export const defaultBrandColor = (): string => (emberLook() ? '#d6420a' : '#4f46e5');
+/** the accent of a community that has not chosen a colour of its own: the orange of the panel */
+export const defaultBrandColor = (): string => '#d6420a';
 export const brand = () => ({
   name: getSetting('brand_name') || 'CoreGSM',
   color: getSetting('brand_color') || defaultBrandColor(),
@@ -17107,8 +17104,6 @@ export const brand = () => ({
   preset: getSetting('brand_preset') || '',
   // the theme for visitors who have not picked one themselves
   theme: (['auto', 'light', 'dark'].includes(getSetting('default_theme') ?? '') ? getSetting('default_theme') : 'dark') as 'auto' | 'light' | 'dark',
-  // the look for visitors who have not chosen one themselves
-  look: (getSetting('default_look') === 'ember' ? 'ember' : 'classic') as 'classic' | 'ember',
   hasLogo: !!logoFile(),
   logoV: logoFile() ? Math.floor(fs.statSync(logoFile()!).mtimeMs) : 0,
 });
@@ -18893,7 +18888,7 @@ import { incidentsSince } from './incidents.js';
 import { avatarColor, initialOf } from '../images/cardLogic.js';
 import { busiestDay, busyWindow, changePct, dailyPeaks, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, windowText, type WeekEvent, wrapName } from './digestLogic.js';
 import { localParts } from '../admin/localTime.js';
-import { brand, emberLook, publicBase } from '../admin/site.js';
+import { brand, publicBase } from '../admin/site.js';
 import { param } from '../http.js';
 import { log } from '../logger.js';
 
@@ -19031,14 +19026,8 @@ const dateRu = (t: number) => new Date(t).toLocaleDateString('ru-RU', { day: 'nu
 
 export type DigestTheme = 'dark' | 'light';
 const PALETTES: Record<DigestTheme, { bgA: string; bgB: string; ink: string; ink2: string; ink3: string; ink4: string; card: string; ok: string; bad: string; warn: string; glow: string }> = {
-  dark: { bgA: '#15122b', bgB: '#0b0a16', ink: '#ffffff', ink2: 'rgba(255,255,255,.75)', ink3: 'rgba(255,255,255,.6)', ink4: 'rgba(255,255,255,.45)', card: 'rgba(255,255,255,.07)', ok: '#7ee2a8', bad: '#ff8a8a', warn: '#ffd27a', glow: '88' },
-  light: { bgA: '#f7f5ff', bgB: '#e6e3f6', ink: '#17142b', ink2: 'rgba(23,20,43,.78)', ink3: 'rgba(23,20,43,.62)', ink4: 'rgba(23,20,43,.5)', card: 'rgba(23,20,43,.06)', ok: '#0f7a52', bad: '#c0392b', warn: '#946200', glow: '33' },
-};
-
-// the Ember look of the community: graphite and warm paper instead of the violet night
-const EMBER_PALETTES: typeof PALETTES = {
-  dark: { ...PALETTES.dark, bgA: '#1a1715', bgB: '#0e0c0b' },
-  light: { ...PALETTES.light, bgA: '#fbf7f1', bgB: '#efe8dd', ink: '#17161a', ink2: 'rgba(23,22,26,.78)', ink3: 'rgba(23,22,26,.62)', ink4: 'rgba(23,22,26,.5)', card: 'rgba(40,30,20,.06)' },
+  dark: { bgA: '#1a1715', bgB: '#0e0c0b', ink: '#ffffff', ink2: 'rgba(255,255,255,.75)', ink3: 'rgba(255,255,255,.6)', ink4: 'rgba(255,255,255,.45)', card: 'rgba(255,255,255,.07)', ok: '#7ee2a8', bad: '#ff8a8a', warn: '#ffd27a', glow: '88' },
+  light: { bgA: '#fbf7f1', bgB: '#efe8dd', ink: '#17161a', ink2: 'rgba(23,22,26,.78)', ink3: 'rgba(23,22,26,.62)', ink4: 'rgba(23,22,26,.5)', card: 'rgba(40,30,20,.06)', ok: '#0f7a52', bad: '#c0392b', warn: '#946200', glow: '33' },
 };
 
 const SANS = '"DejaVu Sans", "Liberation Sans", sans-serif';
@@ -19052,15 +19041,15 @@ function fitText(ctx: any, text: string, max: number): string {
 }
 
 export async function renderDigest(d: Digest, theme: DigestTheme = digestSettings().theme): Promise<Buffer> {
-  const P = emberLook() ? EMBER_PALETTES[theme] : PALETTES[theme];
+  const P = PALETTES[theme];
   const W = 1200;
   const H = 675;
   const canvas = new Canvas(W, H);
   const ctx: any = canvas.getContext('2d');
   const b = brand();
-  const accent = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5a4bd1';
+  const accent = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#d6420a';
 
-  // background: deep night with the brand colour glowing from the top left
+  // background: graphite (or paper) with the brand colour glowing from the top left
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, P.bgA);
   bg.addColorStop(1, P.bgB);
@@ -20520,7 +20509,7 @@ const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 /** the accent colour of the community (the setting of the brand), or the default one; only a plain #rrggbb is let into the markup */
 const accentColor = (): string => {
   const c = (getSetting('brand_color') ?? '').trim();
-  return /^#[0-9a-f]{6}$/i.test(c) ? c : getSetting('default_look') === 'ember' ? '#d6420a' : '#4f46e5';
+  return /^#[0-9a-f]{6}$/i.test(c) ? c : '#d6420a';
 };
 
 /** where the logo of the panel is: its public address, or null when the panel has none (a letter cannot show a picture then) */
@@ -30777,43 +30766,36 @@ async function gameImage(game: string): Promise<any> {
   return imageCache.get(game);
 }
 
-// the dark panel palette (matches the web panel's default theme)
-const C = {
-  bg: '#0e0c1b',
-  bg2: '#17142c',
-  ink: '#f4f2ff',
-  mute: '#9a95c4',
-  dim: '#6a6596',
-  line: 'rgba(255, 255, 255, 0.08)',
-  soft: 'rgba(255, 255, 255, 0.06)',
-  brand: '#7b6cf6',
+// the two palettes of the panel: graphite and warm paper, an orange accent
+const DARK = {
+  bg: '#0e0c0b',
+  bg2: '#1a1715',
+  ink: '#f6f2ee',
+  mute: '#b2aca6',
+  dim: '#7d766f',
+  line: 'rgba(255, 240, 230, 0.09)',
+  soft: 'rgba(255, 240, 230, 0.06)',
+  brand: '#ff7a3c',
   ok: '#3ddc84',
   warn: '#f6b73c',
   bad: '#ff5d6c',
-  veil: 'rgba(10, 8, 20, 0.5)',
+  veil: 'rgba(14, 12, 11, 0.5)',
 };
-const LIGHT: typeof C = {
-  bg: '#f3f3fa',
+const LIGHT: typeof DARK = {
+  bg: '#f4f0e9',
   bg2: '#ffffff',
-  ink: '#14151f',
-  mute: '#5d6080',
-  dim: '#8a8da6',
-  line: 'rgba(20, 21, 40, 0.1)',
-  soft: 'rgba(20, 21, 40, 0.06)',
-  brand: '#5b4fe0',
+  ink: '#17161a',
+  mute: '#524f58',
+  dim: '#8a847c',
+  line: 'rgba(40, 30, 20, 0.1)',
+  soft: 'rgba(40, 30, 20, 0.06)',
+  brand: '#d6420a',
   ok: '#12a05a',
   warn: '#c98a0a',
   bad: '#e03a4a',
-  veil: 'rgba(244, 244, 250, 0.6)',
+  veil: 'rgba(244, 240, 233, 0.6)',
 };
-const PALETTES = { dark: C, light: LIGHT };
-// the «Ember» look of the community (the default look in the admin settings): graphite and an orange accent
-const EMBER_DARK: typeof C = { ...C, bg: '#0e0c0b', bg2: '#1a1715', ink: '#f6f2ee', mute: '#b2aca6', dim: '#7d766f', line: 'rgba(255, 240, 230, 0.09)', soft: 'rgba(255, 240, 230, 0.06)', brand: '#ff7a3c', veil: 'rgba(14, 12, 11, 0.5)' };
-const EMBER_LIGHT: typeof C = { ...LIGHT, bg: '#f4f0e9', bg2: '#ffffff', ink: '#17161a', mute: '#524f58', dim: '#8a847c', line: 'rgba(40, 30, 20, 0.1)', soft: 'rgba(40, 30, 20, 0.06)', brand: '#d6420a', veil: 'rgba(244, 240, 233, 0.6)' };
-/** does the community use the Ember look by default (then its pictures are drawn in it) */
-const emberLook = (): boolean => getSetting('default_look') === 'ember';
-/** the palette of a theme in the look of the community */
-const paletteOf = (theme: 'dark' | 'light'): typeof C => (emberLook() ? (theme === 'dark' ? EMBER_DARK : EMBER_LIGHT) : PALETTES[theme]);
+const paletteOf = (theme: 'dark' | 'light'): typeof DARK => (theme === 'dark' ? DARK : LIGHT);
 
 const COVERS_DIR = fileURLToPath(new URL('../../assets/covers/', import.meta.url));
 /** the picture of a game that ships a default cover (a smaller copy of the panel's one), or null */
@@ -30903,7 +30885,7 @@ function last24h(serverId: number, now: number): { players: number; down: boolea
 
 async function renderCardNow(serverId: number, opts: CardOpts): Promise<Buffer | null> {
   const C = paletteOf(opts.theme);
-  const key = `${serverId}:${opts.style}:${opts.theme}:${emberLook() ? 'e' : 'c'}`;
+  const key = `${serverId}:${opts.style}:${opts.theme}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 10_000) return hit.buf;
 
@@ -31267,7 +31249,7 @@ interface StripData {
 }
 
 /** the low card, 1200x240: for page headers, forums and chat messages */
-async function drawStrip(C: typeof PALETTES.dark, d: StripData): Promise<Buffer> {
+async function drawStrip(C: typeof DARK, d: StripData): Promise<Buffer> {
   const SW = 1200, SH = 240;
   const canvas = new Canvas(SW, SH);
   const ctx: any = canvas.getContext('2d');
@@ -31420,7 +31402,7 @@ const allCache = new Map<string, { at: number; buf: Buffer }>();
 
 /** one picture with every server: a header with the totals and a row per server */
 export async function renderAllCard(theme: CardOpts['theme'] = 'dark'): Promise<Buffer> {
-  const allKey = `${theme}:${emberLook() ? 'e' : 'c'}`;
+  const allKey = `${theme}`;
   const hit = allCache.get(allKey);
   if (hit && Date.now() - hit.at < 10_000) return hit.buf;
   const C = paletteOf(theme);
@@ -32305,7 +32287,7 @@ import type { Express } from 'express';
 import skia from 'skia-canvas';
 import { db } from '../db.js';
 import { monogramColor, ogLine } from './ogLogic.js';
-import { brand, emberLook, logoFile } from '../admin/site.js';
+import { brand, logoFile } from '../admin/site.js';
 
 const { Canvas, loadImage } = skia;
 const SANS = '"DejaVu Sans", "Liberation Sans", sans-serif';
@@ -32319,7 +32301,7 @@ export async function renderOgDefault(): Promise<Buffer> {
     .prepare('SELECT COUNT(*) AS servers, COALESCE(SUM(st.online), 0) AS online, COALESCE(SUM(CASE WHEN st.online = 1 THEN st.players ELSE 0 END), 0) AS players FROM servers s LEFT JOIN status st ON st.server_id = s.id')
     .get() as { servers: number; online: number; players: number };
   const line = ogLine(row);
-  const key = `${b.name}|${b.color}|${b.logoV}|${line}|${emberLook() ? 'e' : 'c'}`;
+  const key = `${b.name}|${b.color}|${b.logoV}|${line}`;
   if (cache && cache.key === key && Date.now() - cache.at < 10 * 60_000) return cache.buf;
 
   const W = 1200;
@@ -32328,8 +32310,8 @@ export async function renderOgDefault(): Promise<Buffer> {
   const canvas = new Canvas(W, H);
   const ctx: any = canvas.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, emberLook() ? '#1a1715' : '#15122b');
-  bg.addColorStop(1, emberLook() ? '#0e0c0b' : '#0b0a16');
+  bg.addColorStop(0, '#1a1715');
+  bg.addColorStop(1, '#0e0c0b');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(240, 80, 10, 240, 80, 820);
@@ -32443,7 +32425,7 @@ __COREGSM_EOF__
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 import skia from 'skia-canvas';
 import { db } from '../db.js';
-import { brand, emberLook } from '../admin/site.js';
+import { brand } from '../admin/site.js';
 import { computeStats, playerOf } from '../profile/profileCore.js';
 import { rankForHours } from '../profile/ranks.js';
 import { vrHoursOf } from '../profile/profileVr.js';
@@ -32509,8 +32491,8 @@ export async function renderProfileCard(d: ProfileCardData): Promise<Buffer> {
   const canvas = new Canvas(W, H);
   const ctx: any = canvas.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, emberLook() ? '#1a1715' : '#17142c');
-  bg.addColorStop(1, emberLook() ? '#0e0c0b' : '#0b0a16');
+  bg.addColorStop(0, '#1a1715');
+  bg.addColorStop(1, '#0e0c0b');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   // a soft glow of the brand colour in the corner
@@ -32623,7 +32605,7 @@ export function registerProfileCard(app: Express, limiter: (max: number) => Requ
       const d = profileCardData(String(req.params.username ?? ''));
       if (!d) return void res.status(404).end();
       const b = brand();
-      const key = `${b.name}|${b.color}|${emberLook() ? 'e' : 'c'}|${JSON.stringify(d)}`;
+      const key = `${b.name}|${b.color}|${JSON.stringify(d)}`;
       const hit = cache.get(key);
       let buf: Buffer;
       if (hit && Date.now() - hit.at < CACHE_MS) buf = hit.buf;
@@ -42770,12 +42752,6 @@ router.put('/api/branding/theme', admin, (req, res) => {
   setSetting('default_theme', b.data.theme);
   res.json(brand());
 });
-router.put('/api/branding/look', admin, (req, res) => {
-  const b = z.object({ look: z.enum(['classic', 'ember']) }).safeParse(req.body);
-  if (!b.success) return res.status(400).json({ error: 'Неверные данные' });
-  setSetting('default_look', b.data.look);
-  res.json(brand());
-});
 router.delete('/api/branding/logo', admin, (_req, res) => {
   const old = logoFile();
   if (old) fs.rmSync(old, { force: true });
@@ -42802,8 +42778,8 @@ router.get('/api/manifest.json', (_req, res) => {
     scope: '/',
     display: 'standalone',
     // the default theme is dark: the splash screen matches it
-    background_color: '#09090e',
-    theme_color: b.color,
+    background_color: '#0e0c0b',
+    theme_color: '#0e0c0b',
     categories: ['games', 'utilities'],
     shortcuts: [
       { name: 'Серверы', url: '/servers' },
@@ -52364,16 +52340,16 @@ __COREGSM_EOF__
 #  - img-src: own images, data:/blob: (previews) and Discord avatars.
 #  - connect-src 'self': the panel only talks to its own /api. worker-src 'self': /sw.js. manifest-src 'self': /api/manifest.json.
 #  - frame-ancestors 'none' also forbids embedding the panel in a frame (X-Frame-Options DENY for old browsers).
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-wa5eq/mh09XkUlonbxviuS6W/khPrmz2dBt7e9OsAlk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-oidfa2QaAU4EicErY3b+qUSm/tBAgdUPPTp6ovfE56c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'" always;
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend"
   cat > "$APP_DIR/core-frontend/index.html" << '__COREGSM_EOF__'
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-ember="1">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#4f46e5" />
+    <meta name="theme-color" content="#0e0c0b" />
     <link rel="manifest" href="/api/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="description" content="CoreGSM: мониторинг игровых серверов и сообщения для Discord" />
@@ -52388,7 +52364,6 @@ __COREGSM_EOF__
     <link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>CoreGSM</title>
-    <style>html[data-look-pending] body { visibility: hidden; }</style>
     <script>
       // apply the visitor's theme (or the community's default) before first paint to avoid a flash
       try {
@@ -52398,19 +52373,9 @@ __COREGSM_EOF__
         // the schedule of the admin area: dark from 20:00 to 07:00 (NIGHT_FROM / NIGHT_TO in ui/theme.tsx)
         if (t === 'night') { var h = new Date().getHours(); t = h >= 20 || h < 7 ? 'dark' : 'light'; }
         if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-        // the look (the own choice, else the community's default) and its accent: no flash from the classic look to Ember
-        var own = localStorage.getItem('coregsm_look');
-        // a first visit knows neither the look nor the theme of the community until the panel answers: the page waits for the answer (at most 3 s)
-        // instead of showing the classic look and then changing it
-        if (own === null && localStorage.getItem('coregsm_look_default') === null) {
-          document.documentElement.setAttribute('data-look-pending', '1');
-          setTimeout(function () { document.documentElement.removeAttribute('data-look-pending'); }, 3000);
-        }
-        if (own === '1' || (own !== '0' && localStorage.getItem('coregsm_look_default') === 'ember')) {
-          document.documentElement.setAttribute('data-ember', '1');
-          var acc = localStorage.getItem('coregsm_look_accent');
-          if (acc === 'amber' || acc === 'coral' || acc === 'emerald') document.documentElement.setAttribute('data-ember-accent', acc);
-        }
+        // the accent the visitor picked, before the first paint
+        var acc = localStorage.getItem('coregsm_look_accent');
+        if (acc === 'amber' || acc === 'coral' || acc === 'emerald') document.documentElement.setAttribute('data-ember-accent', acc);
       } catch (e) {}
     </script>
   </head>
@@ -60338,7 +60303,7 @@ aA+yyXSqn6/BjCZRlAnjweT6+4FANoqiaOarH+5gNJ0JrP1w2Gg+GiH/f2c+mzweT/mDefLkyZMn
 T548+Q/NqnMSaETBMgAAAABJRU5ErkJggg==
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/apple-touch-icon-ember.png" << '__COREGSM_EOF__'
+  base64 -d > "$APP_DIR/core-frontend/public/apple-touch-icon.png" << '__COREGSM_EOF__'
 iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAACXBIWXMAAAsSAAALEgHS3X78AAAA
 BHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAB1KSURBVHic7d13VBTn+sBx/smNSe71JgIavUI0
 FkCJCFJUFJCm0nsHKSqKscREY0nUKKJSFBUratQUTSzRGI2mgYq9i4qCigLLLsXe4uIvz+8878zs
@@ -60473,47 +60438,6 @@ TH4+sjucwyK6w1m2MxHd4HQ40ym2k2Hd4ATbcbZjbEdDuyo6goV0hcMhXeEQW0Ew00EsqAscCOoC
 7PDqRPqJbfvQTrCNbSs2pBNsYftxcCf4gW0z5tkJNnl2gu+5PJi+I5nCt+6m8A3bRjemDW6msB5z
 NYWv2da5msLaQSakNZiLCfnMMNdqtlVs+LWpFWz4GQicnL/YzlCO85lxpC1OAcXBiThrDsdzKSYa
 aeH6f6dL2X7SCUwRAAAAAElFTkSuQmCC
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/apple-touch-icon.png" << '__COREGSM_EOF__'
-iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAMAAAAKE/YAAAAACXBIWXMAAAfJAAAHyQEGUh3UAAAA
-/FBMVEUoIHT+/v719Pzs6/nr6vrh3/bU0fLGwu28uOvvtUKwq+blrkmmn+acltnClWGWjuO3jWqs
-hXOKg82pg3KHeu6Gfd+Ed+yAc+mbeX19cOd6beWTc4N4b9h3a+N0aOHqRlJxZd9xaMgooGRvY91w
-aL5tYd1rX9toXNnDQ2c1hYJlWtdlW8RjV9ZvWp1hVdRfVNNCbZ1eUtKfQXtcUdFaTtBVVLJYTc5W
-S8tVSslSTrp8P49TScZSR8NRRsFPRb5OQ7xNQrlLQbZJP7NHPa9FO6tDOadBN6M/NqA+NJ08M5o6
-MZc4L5M2LY81LI00K4s0K4oyKYgxKIUvJoAsI3uGuzy9AAAHEElEQVR42tTS1bECARSD4fRwFXd3
-d+i/K3LW/ZXNV0Em8+M77TfiL6oSqIYagWao7ep5Bq5hYBSY+uaepVk5Nmbn27uOxyNSiyOb/7j5
-t2ybCUU/52+ufG4zofDn3/K1QScU91zGn08nqPXMzSeo9XwiqPVsEEwW6TkymkR6pjPEeqbzGVo9
-0zkYrdPz2R/9K9Qz3SDWM93c0Uo9c/MNaj3fCN9iPRuo9Ux3iPVM9zvUeubmO9R6vhPUejZQ65ke
-EOuZHg+o9czND6j1/CCo9UxPiPVMT44W65mbn1Dr+UlQ69lArWcDtZ7pBb2f39TZh3LbRhDGcYC4
-Ap8POocZpEJdYlVzYUZUmntNf/+HiT7bLBEBcm/vIoz+T/CbnUNb/DpDR57zcemsybVWSuk8t67s
-RTQDHXvOpdUyXUkoU/YjmZ8mUee8Y1UnbU7ZKoYZ6Fhz3rYq3Zg0VagZ6DhzPnYQk1LuLMwMdPic
-r8ky9UjYfogZ6PA5+5FRx55wzUCHz7n0JqPMss3PktA57+iUmeozzc+SwDm7LGUnz1lmoEPmvKfT
-kCzPDDR7zjjNQUmeGWj2nF0nDYxnfp7w52zT0Do8M9DMOedpcDnPDDRvzhHMnT7PDDRrzjoNzzHN
-QLdxNpBimoHmmE0Ec6fHMwPNMbs0Qo5tfpEwzGUngjnnm4H2Ne/JCGZ5zjcD7WmOc6ArvhloX/Nh
-RlIpY11ZlaVzpubr3PHNQPu/828WK1v9d1cwKvNOupSem6cXw+Fw4mcG2s/c24TO7GHdfuNs6ZtM
-nM3MFwcfG3qZgfb97u6sI0s3atwjlWr5QMM8gRhd+JhfJv77DbP2e3Xt7qvCKVGfzGh4MGvqYQba
-y4x0k1kfbtzXPe6NfpibpwfzLuhmoD3NyHZqx+x8d4yTJTTZDLS3GX2nVs2y8jVfLk+abgaat39e
-GbY8ZOxyl8403Qw0w4z2dLj58mJmHtLNQPPMqBRhZjwHLzjmVwnTjBY3P7HH3fNPhtfkCz8z0AH/
-UypVP2fO/pluBpptRmUulR3drhnoNv9bMcxA3zkz0HfODLSH2WmltHGHbZuBppqN+Jy6hrdpfp2Q
-zaVAC3jZa8sMNPE85+Jm2o1aMQNNM/ekWC1vxQw0ydwvRV2uDTPQJHPf1aJVG2agSea+FbWNWjC/
-SShmZOrRbZiBJpn7utYsY5gn3z/Y+uKUbAaaYEaqFq0jmE/v30MPiGagieYGtIlmhppmBppgRrIW
-bcPP89a9WadEM9AkcwPaBZsn9+Z9STS/TYjmUTM6yPz0dIHeIpqBJpmb0WHmZfQDohlokrkZHWJG
-9+fo72lmoGnmkapF2zAz+mZmvv+CZAaaaG5AmwjPwa3P5lOq+V1CMSNdi85jPLu/wQnZopuBJplH
-eS1ax3nfOD2dPCebgSaYka1FqyhmRDcDTTAjVz/pFsxAE/cbZS3atmAGmriT6deZVb8N8/uEvEfS
-q+a814r5fUI13zwfypSjx+2YgaaYUT7zSm3LEe51LZmBJpmRlUKo3FVneHa3Zgbaay96cnaOWjUD
-3e4ul2EG+g6aPySh5sqVZ7ds/pCEmUuVZZl0t2sGmm/u59mnLNt8NdjdHVz5mYFmm53MZlmm+dHu
-xwZeZqCZ5kplSxUhZqjpZqB55jMrsuWE45zn3XlXdDPQLHOpspsZf/PVAv3Iw/xbwjGfmaym/LGn
-eRk98DAD7W0+VFltqvIw102aaAba11zJrCFRXG4wjwudd5/N78/LZ5psBtrLjHTWnKrWmY/yDOmn
-s2fK4u5BNwPtZ0YiW5eumsz7uZid/uez5+DgM/o13Qy0t/nhOjRS7nLVPO3qbFEB88cegf3Iz/x7
-4mdGMtuU0MX+zwvzdL/QN+7qR+T3jRoz0L7vdTajJJQ2tigKk6tsNTnlm4H2fn8eySy8nG0GmvHO
-X4oI6i7f/Efia0ZFBLQ4YpuBZnxbmQhq9YJr/jPhfQ/mEdSGa75Gc8xx1EdM818J87v7sQ5Hq5c8
-M9C8XUGMWXdZZqBZZmSD0ZpnBpq9kylEIFq8YpmB5u+RShmGljzz30nQ7musg9CGZwY6ZF93aQXf
-LCc8M9BhO8ZKcc2KZwY6zIwKyTKbFzwz0BF2uWMjvMnqiHmeURJl/zy2fmzVfcU3Ax1nZz62kioW
-+ghkvvmfJNqef9rVlHHLYgJxiBnoeP8mxsUGtzTXb3bBZqCjmdG0a5Ro+kS/FscwAx39H9B0vzAa
-9MV3edEdv4Q4hhno/+2/1dPpdDKZPqvfFfDNQLf2r41vBvrOmf+tho6JAICBIAih8c+/l1QRsQ4Y
-TtB8guYJmidonqB5guYJmidonqB5guYJmidk/mxyz0bueQg+E3wm9zzEngdiz0DseSD4TPCZ4DPB
-Z4LPBJ8JPhN8JvhM8JngM8Fngs8eGvXyuaHNw64AAAAASUVORK5CYII=
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public/art/badges"
   base64 -d > "$APP_DIR/core-frontend/public/art/badges/b1-shield.webp" << '__COREGSM_EOF__'
@@ -66033,57 +65957,85 @@ xQn8SniH5x//2Q==
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
   base64 -d > "$APP_DIR/core-frontend/public/favicon.ico" << '__COREGSM_EOF__'
-AAABAAMAEBAAAAEAIAAfAgAANgAAACAgAAABACAA3gMAAFUCAAAwMAAAAQAgABsFAAAzBgAAiVBO
-Rw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAA21BMVEVfVc8yKYHs6/pYTc5WS8NhV9I0
-LH5sVMuDd+mJfuxORLxSR8JeU9JsYNxVSsg4L5F4bON1aeH+/v5bUNB/c+hJP61FPKdiVtRLQbY/
-Np57b+U7MZdoXNllWddwZN5yZt8zKoZBOKNANZq8t+3p6Pjh3/XGwu1PRbhRSr80K4tMQrFgWLZo
-XtR5b96knej29fyYkOXU0vOdmNp6cduMb4OXd4E8dpBKYa2lQXN3Po9wadOppOaFf8NaUqz4+P2Q
-i8uZk9O0ruuFeuNjWcyEet2OheN2bNlvZ8UuJX6m+1oCAAAACnRSTlOF4///4+SEBOWHvCm7fAAA
-AAlwSFlzAAALEwAACxMBAJqcGAAAANRJREFUGNM9z+lSwjAUhuGPsBS6paldKKUtdqMCsqqgoCi4
-3f8VkUNnOP+enMybCZRe13EGlogNYxi1oaB3ZUL09bsm0CWLZVZ+fUubLZBPhU2zb5paBccSFrPt
-fLVYvFWaOsZAJHH2Mfd1fbZ9UfsTWEk8/xlSz9TUvutCGI+MbWo/u56HmA5+6/2Tdx9Avr/czOr7
-0imMyPezfC3709ddEHLInr5irCiLfJqGnCOSvXPJaA4hfxihfe39fa6P7+QGcOuR/zvyv61qPHG9
-IOV81OgoF45FGDAph9wjAAAAAElFTkSuQmCCiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABE
-pIrGAAABd1BMVEVMaXFWTMGLgOtbUMU2L4FfVc5gVstJSbtfV8ZlWtOGeuqJfOyMg+5pX9JlW9Q5
-NIQ2LoM1LoNnXdT+/v7s6/laT9BiV9VWS8t1aeJdUtF4bONYTc5eU9JTSMXr6vpVSshQRb9ORLxq
-X9tSR8JgVdNyZt9nW9l+cedCOKVNQrlwZN5LQbZzZ+BJP7JtYdwuJn87MZc8M5pIPq8+NZ1uYt05
-MJQ3LpFFO6lANqBGPKyQh+E2LY6AdOplWdd7b+U0K4uEeOszKohEO55JP6fo5vhAN5Z6b+J1at87
-Mo0xKIVNQ6yIf+FoXdbLx/BzadihmuaCeN5RSLeCdef4+P1QRrK4s+3c2vS1sOWspuji4PZsY9KY
-kOTEweyjntZbU69USbxZTq83L4ZdTaDosEbW0/BiWrhDaKCtqd2yQm5uO411bclYTsXu7PpVS79W
-TL/x8PvUolUyjHlSVME0iX9IY6vJmlxLUbMooGRfVrzmRlXqRlJaOZWZk9RGjuETAAAAE3RSTlMA
-8cnDxMhnAxbG8sVpaPJm7/H7IPiH2QAAAAlwSFlzAAALEwAACxMBAJqcGAAAAe5JREFUOMt90/lX
-00AQB/BBCmk59TVQWjFqpY1GoQoqGEFrbnL0vg/u0/u+/3h3uk2a+Arz6+e7u7OzbwGAmZqcyGZL
-JZ7XNC2h6ylBeLyStO2ZyDQDpMJXspubPP8ikVhYeJBCS6bTW/PzS4vxeCRM1l/sc3PXxxiYusxj
-sXGYDLhgiWIh7fnNG6MwMXA9X4tilR3R9TsjkPW8/Tbq1dES9VvvSKDv1ai/ctRv70JpqFf7fq8I
-JeoWBbbTaHTK0Wb889ee3y8CT/vXFOwuv4X92+1W7MuPE/TlCvD9+wvV8ofC4H4nn76jr5qgefPR
-c7779/ZfXn1GAuippuLkk0N8XYYErrc4Uu2AV/bQ75IA7i9iQAys/3h4QJwEdDyfBgL7fzs8IL4h
-gY79FTBgBc+X0dckSOH7ph2nYS3+1x/6IwkE7/1zOb/LPX+ogtB3u84phYGf/TpHf6LCCvVWjWVZ
-Jf8G/eff4/Wz3+foT0mgv7/CYjXr3dMOx9ZM6U/Pnxvgzk/kWF+dblB/aYDtzk9U/Ikd6q9IwJtf
-y/GY665R396HGd/8XtexVfao667fzlyFSHB+e8c7pns+8UwIpuND5ud5ZhaYyGUeIt83PBa72MP4
-vZnx0ZH3u8VipWKasixJkqqqhmHsXwvNMgD/AH0+qebUuaU+AAAAAElFTkSuQmCCiVBORw0KGgoA
-AAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAABtlBMVEVMaXFsYteIfepnX9Q6MoQ3L4CQg+1nXNRe
-U8BjWNGPhO5cUsRZT8I8NYOOgu1jWcyKfutiWcdAN4U8MoSPg+6Qgu5gVdD+/v7s6/ldUtJaT9Bk
-WNZfVNRsYNzr6vpnW9h2auI7MZhIPrB4bONWS8pYTc5XTMw4LpJ9ceduYt5PRb5cUdFpXdpVSshT
-SMRQRsBZTs9UScZSR8JORLw1LI5NQ7p6buVMQrhiVtRLQbZxZd+BdepKQLNzZ+B0aOA9M5tGPKs+
-NZ1wZN5HPa06MJVFO6lBOKM/Np8vJoF5beRCOaVDOqctJH1AN6E0K4tyZ9qGe+ozKonf3fYyKYSi
-m+cyKYdtYth1ad1/c+iCdud9cuJUSrb08/xAN5GVjONXT75NRKlGPZ5RR7BKQKNEOpipo+eAdt3U
-0fI8NIopnmahnNWLgePq6fnHw++4s+7Cv+m+uuawq+nqRlJ6c81eU8qFfODvtUJ7Yo+4tOJ5cNdQ
-OZ13b8fo5vj5+P2wrNpoYLbIRGNuPZBdUaY/cJpMW7SSi9aRjct2b8SxQW7aRFpCZKE0h39PVbym
-gXHToVXdp0/BlWOif3c6ohi1AAAAF3RSTlMAlvC06jM35Bo1t9Tvsea01ZST05eW9zdYZUYAAAAJ
-cEhZcwAACxMAAAsTAQCanBgAAALoSURBVEjHldb5X9JgHAfwx6uB91EvUGSYqHlQdhqlWVqamTWa
-BApzcoOA3J6Zd9l9/Md9x56NZ7AQPj/th/dne/bsyxhCQq5ca6+1CVkV4oK8Mpv7nBAG4oBQVI0W
-SdE02iYnV1aGh4cnJgQ4Pf3k8ezIiNFotFhMJpPBYLX29nZ3G+o0or/SWpEf6+mh8hfRtE5W6G8P
-UsI1Gm0V+6GBNlhQNf5mTouuVuPv3OpA7aV+lk+EDziOYzftziJ/twnVFntXgtMVEuZ7ST/ejGxK
-P534qFOG3SP86DqyKfwWqytJmPD38oWCj3GlXrdJ+AdC4RLPmQj/0I1WC75Pr+J1POkfCQV5f4Iy
-0if5UGjLHobD1ODQ+dm55KegUNj/GN4gLmjBz4tJp8eG1jc2Nsax74cC8XzFPYqHlM/3BxRGse/3
-QYGYB2OQ07FM8Tycff8m+ec+tKKcH4Z3lMyPtH7wz3zIJXk+YQ9Z1OaN9HMeKIjeFadpmk0w5f1r
-KOD18HQ+6fJ+EQp4/XapoOJ3/vydEv28B5nx/eKCXe38v7e3d0T/xo/MeH/kgsp6fkFB9C/9qA/v
-Jy4E1dZ/+lPyM37kxL/fGL7C/+9X8E+9QiH/e3ewsKtJ3lreXxcK+P3AxJzl9lP0QkH5PtmzO0q9
-X/YvAohRvG/TtJ5liv1x5ovkb0CB8CFWD2H3lP4kk8nsYy8WZE/r86GDOewvUkn33P7XzLHk769B
-QV7/ll7Kwe6n7IdsNAyHybnF/ZOA5KHgKMzz2KZeJVF5/eDfCoXCfFrVGvEjwr+DAjnPObVGivDv
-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
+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
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public/games"
   cat > "$APP_DIR/core-frontend/public/games/asa.svg" << '__COREGSM_EOF__'
@@ -113002,645 +112954,6 @@ UXffM3MFAAAAAAAAAACc+wH2p55/dix0tgAAAABJRU5ErkJggg==
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
   base64 -d > "$APP_DIR/core-frontend/public/logo-128.png" << '__COREGSM_EOF__'
-iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAAACXBIWXMAAAsTAAALEwEAmpwYAAAC
-PVBMVEVMaXFZTsZkWs5iWcRXTctoXs2Ngu2MgOtgUsVxZ9crI3lpX9Q/N4aEd+s6MoM1LYCKfuxf
-VM9cUMyHeutoXtVfVsZcUcpbUMV8ctNUS7D+/v7s6/ldUtLr6vpgVdRVSslUScdiV9VQRcBaT9Bb
-UNBfVNNNQrpyZuBsYNxwZN50aOE6MJZXTMxYTc5uYt1WS8tcUdFCOKVZTs9JPrJPRb5mWthTSMVk
-WNZRRsJzZ+BSR8M8M5toXdk7Mpg/NZ96buU0K4x2auJDOahLQbZ8b+Y3LpJ3a+NqXtpnXNgxKIVG
-PKyBdOo+NZ5HPa9/cuhkWdcvJ4JYTc1ANqIyKYg5MJR9cedrX9uDdutPRLw3LpB4bOQuJX9ORLxO
-Q7s2LY55beRMQrhMQrczK4osI3xLQLVKQLRuYtxKQLNHPa1FO6tIPrA+NJxIPq9FO6rqRlJFO6l3
-auLvtUKHe+kooGRBN6JBOKNrYdZzadyDeOZ/dORLQKF3bN1COpJ8cd47M4pUS61VTb1wZdqyrebk
-4vdMQ6pdU8CTiO55buFEO5tPR6WJgOFIQJhCO4vV0vPd2/WSiuJaUbnp6Ph+deBQRrFSSbaknedX
-TrTFwey6tO1IQIzNyvKakuNsY85Cap/6+f319Pzw7/tqPJJvZ8CUj819dsNdU8mIgdBsWJjNyuud
-l9qGPoTAveTfqk2tQG9LWrKkn9jIQ2IxjHmxiW3bRVoqm2p9ZJA7eY9LQbHImF2ceXziRVfOnljr
-skTClmFccK44wEtcAAAAGnRSTlMAKdb8Q/7f/gf+RufwQNibqaBlc6zjfqnp4B2qCv4AAAhTSURB
-VHjavNABZ8NAGIfxbirJq0q21kCVkMgWTCEijAjRhLGCJBQCFMAJrpszHNwA2Cfe/2xJRrsC2e8L
-PDyTE9Z8YRuG2Wt/e+29dT7hvScGxw6RlESz6+Xd1JpchrptKqWG7GkQsixLko8fjDEhgqDrgfx2
-gIoPJIkjLacX8wsD8bZ+1l60siwzSKBpmv1+u2VpmgYQx7Hv+w/aIxzutarK8/wJiqIIw3C3i6LI
-0dbgeZ7DceL2zw1z5Nu6Hq+/gjWn2fkLlq3z4/Zhs1lxujkz4cpQZv0ffdd1Hfoq3i4YHDXaOICz
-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
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/logo-192.png" << '__COREGSM_EOF__'
-iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAMAAABlApw1AAAACXBIWXMAAAsTAAALEwEAmpwYAAAC
-EFBMVEVMaXErI3qJfew1KopnW9ZYTcxcUc08NIZdUcdoXNYqIng1LYCHe+xcUckvJ3xdU89nXNWI
-fOwzK3+GeO1ZTcpXTclWTcKFeOuCdeuEd+lYTr9ubtM/NZ19b7z+/v7s6/ldUtLr6vpvY95fVNNi
-V9VxZd91aOJcUdFhVdRIPrFPRb5bUNBRRsFtYd15bORORLw+NJ1MQrlEOqlGPKxCOaZWS8pYTc5k
-WNY8M5pHPa5LQbZVSslrYNtZTs9UScdSR8NaT89oXdlSSMRmW9g2LY9zZ+A1LIxqXtp+cec/NaA7
-MZgzKol8b+Z2auJKP7RXTMx6buVWS8tXTM2Ac+lBOKR3a+MxKYZQRb9TSMWBdeowJ4NNQ7pgVdNl
-Wdc6MZZMQbcuJX85MJRnXNgsJHxyZuBANqE5L5NAN6JUSsc4LpE4L5LqRlJaT9CEd+vvtUIooGRs
-YduDeuGQheuLgeV8ctyVi+50atpvZdWHfOvW1PNpYMVSSrN8cOLf3fZXT7x2a97LyO+zruhrYtBP
-RatZUadVTZ9JQoxdVa+ln+dlXLw/N4zAvOtLQaNhWLbo5vhiWMlGPZxCOpRRSZf29fyYkORORpF6
-PImfmteCfMh2b8E8M5eGftmOiM7GQ2Q9dZSWdn15YZIrm2qbP3hHX6o0h3+qg3HVo1TosEbhq0vr
-s0Quk3LdRVm5j2i3jWbjRlXFl19B1aQbAAAAHnRSTlMAhecjLIi7/hBDP+O75LnX3dXShZtz045z
-mvDdl/MasfWzAAAMfklEQVR42tTVhbLUMBSA4Uwn22muu4xddxnD3d3d3Z1ABIe8QF+ZnCQLa21x
-er7OjssfO0vyJGxktKM3inSDp8FFcNo7UPW+pU9N5Dcz9jfpvKiz3/T0xAODLCG/hA33ci5qccGb
-vYIvy0v48rz2Xx6pbvVUGPlJtD/ikMxhuy96DTt9xDnhrYKz1lFvdnZ2bzBTNemsvPhuy35nJ7jl
-7N599erV9d60tf7WfiUt1VOhP5Pf4ep1uCPZ5ashHPhu4Nvv3Lnjs0O457q3bAnhoBoOQjiYB1eu
-XJmamrpyFRaxM2Y/k89h58vQb41b6+0aVExJsaQf8p9aJeoHV25JaSqFD5pFkF/C/rm5uXFj3wIj
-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
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/logo-512.png" << '__COREGSM_EOF__'
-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
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/logo-ember-128.png" << '__COREGSM_EOF__'
 iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAACXBIWXMAAAsSAAALEgHS3X78AAAA
 BHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAABbLSURBVHic7Z15XE35/8f76/fFmBmTSossIaZC
 i/a073VblWSLLGVpZBnMGAyytUp2Y5gZs5qdwQwqkojBmCxjCbnVbZGKojKv3+N9TjcZqXBP99zr
@@ -113748,7 +113061,7 @@ d+nSdap0oyZdqkj36n3fCF2wRHfs0DUrdNMGXbZA/fap5Tp13abGy9R7l7pvEtSEkfrwUSs26sZF
 sUoAAAAASUVORK5CYII=
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
-  base64 -d > "$APP_DIR/core-frontend/public/logo-ember-192.png" << '__COREGSM_EOF__'
+  base64 -d > "$APP_DIR/core-frontend/public/logo-192.png" << '__COREGSM_EOF__'
 iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAACXBIWXMAAAsSAAALEgHS3X78AAAA
 BHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAB9tSURBVHic7Z13UFRX+4CZycwXk+9Lfl9CsQFq
 ooJgQ8SGha7A0pcOIqKCXVM1GmMBVKTba5otaowlGlMURFHEiooQFRXpTWOXMt/7m/fce3cXBdyF
@@ -113895,402 +113208,1064 @@ UON7eNez4AvpcMXH1xLhm1nw5RQ4nx9HlOOUZhxUK5nVqcLr/wFWifodgkGXMwAAAABJRU5ErkJg
 gg==
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
-  cat > "$APP_DIR/core-frontend/public/logo-ember.svg" << '__COREGSM_EOF__'
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1320 1320">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgb(255,150,84)"/><stop offset="0.5" stop-color="rgb(226,84,22)"/><stop offset="1" stop-color="rgb(120,36,6)"/></linearGradient></defs>
-  <rect width="1320" height="1320" rx="252" fill="url(#bg)"/>
-  <rect x="9" y="9" width="1302" height="1302" rx="243" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="10"/>
-  <g>
-    <path d="M 671.500 194.001 C 537.713 201.280, 417.617 262.694, 334.035 366.571 C 317.224 387.464, 312.947 404.284, 320.340 420.431 C 325.880 432.532, 330.861 436.604, 370.500 461.445 C 385.350 470.750, 404.245 482.631, 412.489 487.847 C 453.261 513.639, 465.998 511.805, 498.239 475.500 C 552.572 414.317, 640.618 380.679, 722 390.009 C 762.297 394.630, 781.940 400.688, 820.617 420.426 C 853.802 437.361, 870.622 434.766, 888.511 409.949 C 891.805 405.380, 901.228 392.609, 909.451 381.570 C 956.939 317.824, 961.352 309.611, 957.711 291.757 C 953.474 270.982, 943.943 262.131, 905.812 243.559 C 829.636 206.457, 750.435 189.706, 671.500 194.001" fill="rgb(254,254,254)" fill-rule="evenodd"/>
-    <path d="M 442.500 811.404 C 436.894 813.185, 429.144 817.243, 417.500 824.497 C 412 827.923, 400.750 834.898, 392.500 839.996 C 323.787 882.461, 318.415 887.548, 318.562 910 C 318.665 925.645, 323.275 934.348, 344.518 959 C 419.362 1045.855, 514.231 1098.543, 630 1117.549 C 665.650 1123.402, 727.257 1122.931, 769 1116.486 C 843.181 1105.034, 940.584 1061.903, 954.053 1034.544 C 965.221 1011.858, 958.918 996.798, 913.018 936.500 C 907.157 928.800, 899.027 917.775, 894.952 912 C 871.475 878.729, 856.166 875.736, 818 896.954 C 775.362 920.660, 717.217 933.012, 673.801 927.588 C 667.586 926.812, 659.575 925.879, 656 925.515 C 601.127 919.936, 535.415 883.163, 493.790 834.742 C 475.034 812.923, 459.695 805.943, 442.500 811.404" fill="rgb(236,235,249)" fill-rule="evenodd"/>
-    <path d="M 269.138 534.950 C 248.773 542.469, 240.333 561.107, 236.965 606 C 236.408 613.425, 235.528 622.650, 235.009 626.500 C 233.785 635.583, 233.764 674.911, 234.977 686.500 C 235.495 691.450, 236.389 701.350, 236.964 708.500 C 241.660 766.915, 258.893 786.580, 298 778.150 C 379.014 760.686, 405.487 754.013, 412.194 749.366 C 428.083 738.354, 431.045 726.631, 426.609 692.315 C 422.696 662.046, 423.302 644.607, 429.484 609.500 C 432.328 593.352, 427.592 578.312, 416.462 568.139 C 409.103 561.413, 405.799 560.307, 362 549.906 C 341.375 545.008, 318.650 539.356, 311.500 537.346 C 294.815 532.654, 277.941 531.700, 269.138 534.950" fill="rgb(235,234,250)" fill-rule="evenodd"/>
-    <circle cx="1002.3" cy="443.1" r="45.7" fill="rgb(40,160,100)"/>
-    <circle cx="1037.3" cy="657.9" r="46.9" fill="rgb(239,181,66)"/>
-    <circle cx="1002.3" cy="869.6" r="47.4" fill="rgb(234,70,82)"/>
-  </g>
-</svg>
+  base64 -d > "$APP_DIR/core-frontend/public/logo-512.png" << '__COREGSM_EOF__'
+iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAACXBIWXMAAAsSAAALEgHS3X78AAAA
+BHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAACAASURBVHic7N0HdFPnnvf7vDNz77xr7jtzzkno
+vSRAgNB7780FGzAYbMCY3ksIhAChhRJwofeSBJKQBBJCJxB66DVgenOVJdnGBVwkm/97ny1vaUva
+kpukR+Wntb7rTE7mTAlr7c9Pez+S3nsPL5u/KMynlDbMu51mVe/ROWF9lmhW9l6rWdX7m5xVffZr
+Vvb5Q7OyzxXNyl5ROSt7xWi+7pWa83Uvkq8n5aywVg/KWa4rW7bulL2sgJZ2MypL2lesrpZbwuoi
+WyZrMauz5RaJdTJvYSd6q6+jeQukdTDvS0Nvvmxv3nzT2hmaJ1dbyhCbK1cbQ1/I1VoonTXHUq0o
+/XNrtaT02brSZGtBabOs1ZzSPjMuVdpMVjPLfcpqatZrsRmsJpabzmos37TGlKKvkXlTpTU0b4qu
+ZKEG5k2W9olxk8xLmlTf0ES56hmaIFddITVrvFwf6xpnrTqkHluHVBarTaox1qpFqtGGlHKN+shy
+I1kfmpUoFsqqabkRrBqyKVghNVITQmrGKEJqRClCql9JCKn+hyKkxn5FSPVvFCHV1ypCqi9ODKk5
+WhVao136mFqleF/X8cJL/yKi/0URXjVyw737aFf1maEJ67NNs8rrgmZVH7VmVW/St5LVhzSrvEgT
+5kOacF/SRPYlTaQ/aSL7Uc7qAZSzdqBMAZSzxloDdP/Z1QMoW7b+lB1ZQBH9jMqSFs7yt1wYy0+2
+TNYqVl/LrbTeW32+5n0tzce8FYberPA2b7lpXoaWydXH0FK5ehv6Sq5eQhmsJZbqSRmLrdWDMhbp
+SpetO6UvtFY3Sl9gXJq0L1ldi1yq2HxWF8vNY3WWb25neq2vk3lfSOto3hxdKUIdzPtcWnvjZpuX
+PLudoVlytTX0mVxthJJYM+VqretTa7WipBmtSG2xlgU33ZBKrmktLDeV1dwspdgUVjPLTWY1lS2R
+NakpJU5oRInjG1DiuPqUOKYuKUbXJsXIWqQY8SEbB6QYXp0Uw6tJqq5OGF79QsKw6lsThtWYoRhW
+s7cipFo1di3m7QFebv6inwP+ncK8mmrDvD7NCetzSBPWJ1WzisGeX7gPaVb7k2ZtAGk2DCbNpqGk
+2TKCNNtGkWb7GEmjC9Eo3X/OYiNJs1VXjmyhlLOlgDYbly1tE2tEAYXIlsXayBpuuQ1iw8xbP4wy
+9Q01b10BrTX0dm2weWtMCyqgIYZWyzXYUKRcgUJvWBFWCrfWIHoTpitDtoEFFEAZq4xLl7aSNcBy
+X7P6m5UmtoLVz3LLrZeqz9+8ZdL8zFsqra95X0nzNW6Jea+X+BhaXJy8hVJYi+Ty0rXQWn0oZUEf
+SrZYb0r+0lq9KHm+oSS55hVUT7PUYnNZPSz3Bau75eaIdTPvc0Oq2V1INbM9Kae1IiUbDGwsjPpY
+GAgJw6pRwrCquoZXS40fVvWQYnjVTxOG12zKrtW8vcDLxV9S8LVh3oe0YV6p2rA+pGGt9iPNukE6
+5LeGkmbH2PzGGNouF/AH/sAf+AP/gvBXf97VvNm6VPkpZ7anxKktSTG+ASWMrEUJQ6vmxwZBlUOK
+oWwQVMEgwKtwL6KF/6YN9+6aG+a1RRvmpdaGeZE2zJu0a/qTdkMgabaGkGbHaAn4Y4E/8Af+wB/4
+Oxh/uZSfdSbltDbCowXFqDq6uwNDq7DUCcFVtiQOrdqFFi78N97O4OVELwH9CK/2ueHe67XhXgoB
+/XAf0q4fRNqtIaTdOVZII1Zc/LeFCo8EcjYNp5yNQylnYzDlrB9MOesC8cwfz/zxzB/P/N3/mb9Q
+E33C/8ypLUg5rTUpp7cl1aftSfVZB1LN6lRk/A11MYr9z1aM/YQShlWnhGA2Bqoq4oMrr0sYWqUd
+xoCHvtihEW1EXwP64V6kjRDRH6FHv3D4i7gPJ82GINKsCyTNmgG6Q37swJ9wCLAXaSye9Mdpf5z2
+x2l/nPZ369P++VU3b7i0asaxvx9aixJH1yXFuAaUOLExJbLRML0NKWd2yEfeMv5Cs/JjdwemtqaE
+sfUpflg1ig+uTPHBVQxjAAcJ3f+lCfdppY3widBGeMdqw71JG+kr3NrXbjNH3yL+7N385uGkWR+o
+O81vdNrftF7AH/gDf+AP/IuKP2uYLqMDf9LY8342EMY30h0U/KyTPP75KWd11pfIxsCY+hQ/tBrF
+B1VmxSYEV45IHFqtJW+n8LLxi1b71taEe3+vDffOFeBfN1CH/q6xugrCf0tIPvj+hlP/Zh/1A/7A
+H/gDf+DvMPz1VdHHPkbIzgCwd/uW8BfOCkgSxsCojyk+qBLFBVXWxAdV3hEfXL02b7fwKuFLE+Hb
+TBvhs18b7pMnPNffMJi0O0Yb4LeI/xjSbB5KmrUDdJ/fl37cD/gDf+AP/IG/0+GvL7iK+LyfFKPr
+UeKUFsLdATn8dXUSSpzRjhJG19fdERhSKS9uSKV9CUMrN+PtGF5FfGnXeHfVRnifEt7tR/iSdlOw
+DvZd46zjv2U4adcFkCbMS/dxPzP4gT/wB/7AH/g7Pf756Z71V6Z49veEMdCSlDM7meEvNDO/Ge1J
+Ma4hxQdXpfghFSluSMWTcUMrduHtGl5WXuw0f26kbz9thM91bYQ3aVf7k3bzMNLuHJcPvwX8t4To
+HgmwOwTi5/yBP/AH/sAf+LsH/sGVxef8uoKr5o+BFqSc2dEYf2mfdqCECU0oblh1ihtckWKHVLqW
+EFTJH58ecLIXRXo30UR439TB31f3Tn7XOJMk+O8YQ9qNQbq7A8Jn/b2AP/AH/sAf+Ls7/voq6WL/
+e8c1ErA3HgAdKVHs046UMKEpxQVXFYZA3JCKN+ODqzbh7Z7Hv2ht0P/kRvhs0Eb45An4bxoiudUv
+gz97/r8+UPflPnr4gT/wB/7AH/h7HP6sIfkFVSbFmE8ocXo7M/z1zWhPCWM+objBFVh5sUMqrEsO
++vB/eDvocS/2mc3cSN8gbYS3QoB//UDS7hwtA38+/ttH6v57jNAH/sAf+AN/4O/x+BtVkeLZ7w1M
+a22Mv74OpJjWhuJDa1FcYAWKDaygiB9SIZC3iR7zorV962ojfP8S4F/Tj3J3jCTtN3Lwj9N9k9/a
+/iR80Q/wB/7AH/gDf+BvBf84scEVKT7kI1JMbmGEv74ZHShxckuKH1pdGAJxgRX/VARVqcvbR7d9
+0ZYx/6WN8A3LjfDRCl/gs2WYDn45/LePEsaBAD/wB/7AH/gDf+BfBPylxYd8SInsNwak+OtrTwnj
+G1PckMoUF1heGz+owtcJYyr8F28v3epFG/pW1kb43MiN8KFcdiuf3daXw3/nGN03+4nwA3/gD/yB
+P/AH/sXEX5fwzJ/iR9WlxGntTAZAftPbUULIRxQ7qDzFDCp/Iz6wQmXebrrFKzfSzy83wiclN8Lk
+Xb8Uf/ZRv81Ddaf6gT/wB/7AH/gDfxviL8Ru9Q+uJLzjZ+/8pXcBWIoZ7Sl+bENhBMQOqpASM7iC
+H28/XfZFu0L+d26k70bhXT+7nc9O8Mvgn8sO+LHP/LMv/QH+wB/4A3/gD/ztgb+0oTUocUorI/z1
+TWlFccHVdEMgsNx6Cqn2v3l76lIvWutXUxvhc1/Af+MQHfam+LPP8rNf7xPgB/7AH/gDf+AP/B2A
+v77yFD+iNimmtjEeAKzp7Sk+tA7FDixHMYPK3VcOqlyTt6su8cpd7RucG+Gbkbu6L+VtCzWGPx//
+XPaTvcLtfuAP/IE/8Af+wN/x+McJt/rLUyx7LDChmewIUExoSrGBFdkQyIgdWD6Yt69O/dJG+kYK
+7/rXBVCe9KCfGHvWz37QRw8/8Af+wB/4A3/gzwl/SfEj6+rQF/EXm9JaeGTA7gbEDqywirezTvei
+nwP+PTfSd4eA/4ZAyv1mvDn+7Ja//lk/8Af+wB/4A3/g7xz4i8UNrSaAbzQAhNoJjwtiB5ZlbaWF
+nf6Dt7tO8aK1k/8zN9LnqID/pmBZ/M1v+QN/4A/8gT/wB/7Og3/soHK6d/mBFShhfBP5ETCyLsUG
+lKXYgHKHaPKH/8nbX64v2hLwD22kz1kB/63DzfFnh/2Ez/V7A3/gD/yBP/AH/s6Nv6T4EXVIMa2d
+Hn/hv57WjhLGNKCYgLIUPbDc6dch1f7J22EuL1obUFobmX/Sf9sIGfzHknZNf+AP/IE/8Af+wN+l
+8Bdjz/7ZbweI+AsDgDWuMcUElGND4O/EoWXL8PbYoS/2Mb/cSN9nuZG+lLd9pDn+7Bv9VvsBf+AP
+/IE/8Af+Lom/rrIUN6SK7lyAiL/YhKYUwz4mOKDM09iASh/ydtkhL1rn2yw30keVG9mXcneMMsOf
+/XvayL7AH/gDf+AP/IG/S+Ove95fVvgoYMKklsYDYFpb4eODsQPLU/SAssrYgLKf8PbZri+K6Fcj
+N9InKXe1H+XuGG3+zn/bCNKG+wB/4A/8gT/wB/7ugX9AWeGZfwz7qOCEZgb8p+Y3sTnFDKpAMQPK
+JsW46xcG0TrfCrmRPs/ZF/zk7hxjjj/76V4z+IE/8Af+wB/4A38Xx1+MHQ4c18iAv34EtBD+XnRA
+mWcxgZUr8Pbapi/a4fvfwoG/SF/Z2/7CD/kAf+AP/IE/8Af+7oq/UBn2zJ/iR39iNgLY3QHh0wEB
+Ze+pQ2v/N2+3bfLS/aiPzxmLp/3Zd/0Df+AP/IE/8Af+HoC/WFzoxwb884sb15ii+5dhZwL+fOnq
+PyJEtPDfciN8Duk+5y+D/xa88wf+wB/4A3/g71n4i8WPqqfHX2hKW4ob3ZBe9S9DLweU/Z0WLvw3
+3o4X+5W72neTgP+WYean/bcOB/7AH/gDf+AP/D0Sf1Y0uxMwpqEef7HYkfWEEfCqf5n1vB0v1ksb
+6btQ/DlfM/y3jwD+wB/4A3/gD/w9Gn+x+LGNjQYAK2Z47fw7AWUW8va8SK/cNT59Lf2wT+6OkaSN
+wEf9gD/wB/7AH/gDf/bMP2ZAWYob38xsBEQPrUkv2Z2AgDL+vF0v1Isi/arlRvi8zl3bn/JM8d85
+WuZHfYA/8Af+wB/4A3/PxD9ad6ufXgWUo7iJLfT4xwm1oVeBlell/9KvXwaWq8bbd6sv2jLm/9FG
++lxj3/KXx77O1wj/MfiGP+AP/IE/8Af+wN8U//yiB1aguEmt8vHXFTuxOb3oX5Ze9CtzlQLq/r+8
+nbf40kb4rhY/7mf2wz74bn/gD/yBP/AH/sBfFn99gypR7OTW+jsAsZPbUPToBvSiX2l63r/0at7O
+y75yIwzP/Y3wZ60dAPyBP/AH/sAf+AN/K/i/zO9VUHU9/mKvgmsKI+BZPyc7D6B/7r+mnzn+m4KB
+P/AH/sAf+AN/4F8I/HWVpujQekYDgN0VeDGwIj3vV/r1y4DS5Xi7L7wMz/19Sct+yU+K//ZRMj/u
+A/yBP/AH/sAf+AN/S/izd/ov2KcDxjfXD4AY9ihgfHN63r8M65RTfEmQ+Nxf+FY/o+f+42Se+wN/
+4A/8gT/wB/7A3yr++b0cWFF45x+TPwBYr0LrsbsA9LQf5+8HoNW+tXMjfLJz1w80x3/9IOAP/IE/
+8Af+wB/4FwN//QgY9pHRAGA9H1KdnvmXyX7Zv0IdbgMgN9L3uJbd+men/KX4m/20L/AH/sAf+AN/
+4A/8i4L/8/yixzTS4x/NmtiKnvcvyw4EHueEv5+fNsKbtJuDjfHfMcbky36AP/AH/sAf+AN/4F8c
+/IUGlKOYiS11+Of3ckQ9euZfmp71L+PnUPxph+9/ayJ8YrRr/I3xZ60NAP7AH/gDf+AP/IG/LfAX
+G1LdaABET2pDzwIq0lP/0jFPJ3/4nw4bANoInxXs3X/u9pFG+OduCwX+wB/4A3/gD/yBvw3xF97p
++5emV2Ma6wfAK3YXYExjNgAcdyCQHfzTRnhna9cHGONvdOof+AN/4A/8gT/wB/62wp/1PKCi8M7/
+1WRDzwZXo6eOOhCojfA+rY30IS37bv9dklv/+i/8Af7AH/gDf+AP/IG/LfEXezGintEAeDWhBT3x
+L0NP/Ox8IDA3wjdQOPi3aYgR/sIP/Qg/8Qv8gT/wB/7AH/gDf3vg/1Q49FeWXk1sZXwXYGhteuJX
+mp752elAIJ1Z+B+aCO8n2tV9SbtznPG7/3UDgT/wB/7AH/gDf+BvR/zFngfVNAyASW3o5cTW9KRf
+OXrsV/oxLez0HzYfAPp3/5uHGr/7ZwcBgT/wB/7AH/gDf+Bvd/zFXo5rJuAv9jykHhsA9Ni/bKBN
+8Sei/6WJ8L6pjeyrO+wnjX0UEPgDf+AP/IE/8Af+DsH/CfvXgVWMBoDkLsB1ZrbNBkBupI+fcMBv
+Y5Ax/luGAX/gD/yBP/AH/sDfgfiz5/2sFyMb6vDP79nwj4W7AI/8S/ey2QDQRnhfYd/ul8u+8lc/
+AMYa3v0Df+AP/IE/8Af+wN9h+LPYXYCXkgHwYkIreuRflh76lT5rG/wjvTsJ7/43DDHGX/i+f+AP
+/IE/8Af+wB/4Oxp/Fnu3/2JsU8MAmNSGngytRY/8StFDv1KdSj4Awr3Pso/45eo/9z9W19r+wB/4
+A3/gD/yBP/DnhD/rSWA1Pf5C41vQo76lWSX7XgBNuE8r4d0/+2lfKf7s5D/wB/7AH/gDf+AP/Lnh
+L/ZiXPP8AdCaXrDDgENq0MO+pd496l++WQne/fscEAbAjtEG/Fnsc//AH/gDf+AP/IE/8OeK/yP2
+7wfV1OPPej62GRsA9MCv1IFi4U8bAv6PNtwnQ7suwAj/XDYGgD/wB/7AH/gDf+DPHX+xF+Nb6vDP
+7/GgqmwEpD8Krf3fRR4AueE+IcK7/20jDANg51jSrg8E/sAf+AN/4A/8gb9T4F+KHvUtRU+Da+nx
+Zz0d1Ui4C/DQr3RIkQeAcPgv0tcY/x1jSBvmDfyBP/AH/sAf+AN/J8H/kQ56ej6+pdEIeOBflqKK
+ehiQNvmX0YZ7vdNuCDTgz9o0FPgDf+AP/IE/8Af+zoR/fk9H1Nfj/4w9Bgj+iKL8SmleDC5TttAD
+QBPuNU34jP+2UAP+rDX9gT/wB/7AH/gDf+DvZPizHg2qqsef9XR0E3rgKxwGnFaUAXCHfe+/Ef7C
+7X/gD/yBP/AH/sAf+Dsb/rpK07PxLfUD4NmE1vSwX3mK8i11pXC3/9f51BHe/W8YbDwANgUDf+AP
+/IE/8Af+wN8p8S9FD/qWoich9fT4sx4F1WID4F2Ub+kPCxwA2nDvheydfu72UcYDYLU/8Af+wB/4
+A3/gD/ydFH/Ww4FV9Pg/ndCanoxpxgYAa2HBt//D2O1/PyP82Wf/gT/wB/7AH/gDf+DvvPgL+Zai
+Z+NaCviLPehXgaJ8S9+xfvs/IuB9bZh3nvDDP5IBoNkYBPyBP/AH/sAf+AN/J8ef9XhYXaMB8Ci4
+Nt3vWyrvoX/FDywOgNwwHz/hoN+2kQb8Wav9gD/wB/7AH/gDf+Dv5Piz2/0PBlQ2GgCPRzWh+8Kn
+Acr4WX7+H+a9WhvuY4w/u/0P/IE/8Af+wB/4A3+nx1/s2fhWRiPgft8y7DHAauvP/9ln/UX8WZuG
+An/gD/yBP/AH/sDfRfBnPQ5tYHwOYGBVuu9j4RyA4fn/YAP+O8aSZt0g4A/8gT/wB/7AH/i7CP6s
+h0EfGQ2Ah0G16Z6vhXMAuuf/fUizNcSAPyvSD/gDf+DvBvgnz2xFKQt7UeqqQErbOJ4yvp1Db/av
+pLdHN1PWhZ8p+/YflPP4CmljHlCuMpry0pPo3bt3lsvJpLy3acJ/X26KgnJV0aRNeEba2Iekefk3
+aZ7epJx75yjrr/305shGytj7FaVtmUKvVw6mpLndSDWxAfAH/sDfDviz5/1R0nMA41vTo9BGdM+n
+FP0tdw5AG9ZntYYdAJTgz779D/gDf+DvIvjPaE6py/pR+pYp9Hb/Sso8s4dy7p0lbcJTAWurmHOK
+DQit4jnlRF2kzLM/UMYvKyh1/XhK/rIX8Af+wL+Y+IuJ+D/J755vaZb5OQD2/F/Dvuxnh+Td/+bh
+wB/4A39nw//TlpS2OoTe/rKcsi7tJ82LOwW/W3fRtMpoyr53jt6e+pYyflhMryNCSD21OfAH/sC/
+APzvC+cAGunxZ93vX5n+Nj0HwJ7/a8K88jTrA40HAPtr4A/8gT83/F8v6EHpWydT5pENwi36XFUM
+vcvL4w4z77SKF5T516+UvmcBJS/uS8rRtYE/8Af+0nxK0YOg2kYDIGpILfrb9ByAdpV3J+GdPnvH
+v8P0+T/wB/7A31H4p60YILyzz751gvLS1NyhdZmy31LOoyv05shm4RGCanpL4A/8PRp/9rz//oAq
+evwfj29ND0c0oL/Z3/Mr1clw+z+8TwgbAFr2mX/9ABhjuP0P/IE/8Lc9/tMaUVrYYMr8LYxy7p6m
+vDev+UPqRrEDiezRQerasaSa0AD4A3+Pwl+obxk9/qxHY1oIA+Bvn9Ih+gGQs8prhWaVlzH+20YC
+f+AP/G2M/+t5nentz19Rzv1zwrtW3kh6UjmPr1HGgdWUvCwA+AN/98c/v8fjWuoHAOtv39JsAKyQ
+DIA+BzQRfQ34s7YMB/7AH/jbAP+0lYMo8+hG0r76mzuCSFdeZgZl3TwhnCFQf9YB+AN/t8Sfvdt/
+OLKx8QDwL093fUodMDwCWOV1R7OmvwF/1oYhwB/4A//i4D+jGaVvGkdZ536k3OR47tihgmPfW5Cx
+P5zUX/QA/sDfbfBnPRhez/AIYHwruhdQle54l9J9EoB+Dvh3zSqvDM26gQb8t48hzdqBwB/4A//C
+4j+jKWVsmUTZV3+nvMx07qCh4qeNf0oZB9dT0kIf4A/8XRp/Fjv5L+L/aFwruh9Yk+54f5BGAQH/
+/h5F+lUTnvVvHGLAnxXZD/gDf+BvDf/pTXXv9C/txwE+Ny1XHUsZx7dT0tKBwB/4uxz+rPsDq+nx
+Z0UFf0x3vT+g237lqr2njejTSxgA7Jn/dskACPcF/sAf+JvVhNI3jKGsiz9TXkYyd6CQA8dAUhxl
+/BZJymmtgD/wdwn8hfpV0OPPejCiAbsDQHd9S/d6T7Oq9zRhAGwNNR4AwB/4A399qXPaU+bB1Xim
+j+hdrpaybp+ilNWjSBFSE/gDf6fF/67PB3TXp7TxABjVVBgAt31KTXsvZ1XvFQL2UvzZGAD+wB/4
+U9oyP8r+6xd6l+2c36WP+JabnEDpv60m5fTWwB/4Ox/+3roejmku4P8wPzYA7rCPAmpW9tksfAeA
+dACwbwQE/sDfg/F/s20KaR5d5g4McpHycinr7hlKWTOGFMNrAH/g7zT4CwNgZGM9/sIA8C1Dd3xK
+bWaPAL7RhPlIBsBo0mweBvyBv+fhP7s1Ze5bJvysLXdQkMuWm6ygtB+XkmJMPeAP/Lnjz4oa0dB4
+APQtS7d9PvjmPc3K3nuFA38i/qyNwcAf+HsM/uz5ftaxTTjJj2wa+7Ih9gkC5fQ2wB/4c8Of3e6P
+CvnEeAD4ladb3qX2sjMAx4VvARTx3z6acjYEAX/g7/b4p37Zg7JOf0fvst5wxwK5cblayrxyiNRf
+egN/4O9w/IUBMLy+Hv8HbAD4V6RbXh8cZ2cArmgiTQbA+sHAH/i7Lf5pX3lT9qV99E6bwx8H5FFl
+P7pGKatHA3/g7zD8WfeH1dPj/2BsK7rTrxLd9vrgyns5K3s90kT6Gw+AdYHAH/i7Hf5pKwMo5+ZR
+7gggpFW+otRv51HCiI+AP/C3K/7CAAj+WI8/627/KnTbu9QjdgYgUfjWP+kAWDsI+AN/t8E/dWEP
+yr52kPtFHyHTclPVlL53OSlG1gH+wN8u+LPuBdXW4y8MgAFV2SOAV+9pvu6VnbO6v/EAWBMA/IG/
+6+M/px1lntxO73LwGX7k3OWmJ1PaD0soPqQm8Af+NsX/tvcH9Pfgj4wGwJ2AanTLq1TiewL0awYY
+D4DVA4A/8Hdd/Gc2p8xfv6a8jBTuF3aEipJWHUcp6yYCf+BvM/xve31Afw+qaXwHYFANNgCyLQyA
+/sAf+Lsk/m92z6FcdQz3CzlCJSn78XVSLxkA/IF/ifHXDYAaJgOgJnsEQDIDYBTlRFobAMAf+Dsf
+/ulhg0j74g73CzdCtizz5h+kGN8I+AP/YuNfhAEwijTbrA0A4A/8nQz/LzpQ1oW93C/UCNkrdj4g
+eVUI8Af+xcKfdVdmANw0HgA6/C0PAOAP/J0L/7e/LKW8t6ncL9AIOaK3F/ZTwsiPgT/wLxL+t2QG
+wB2zAbDN2gAA/sDfefBPXz2ctHGPuV+QEXJ02qR4Us7pAfyBf6HxNx0AUeIA6CMMgJ7CqX/LAwD4
+A3/nwD91XmfKvvIb94swQjzLy86kpK+HAn/gXyj8pQMgShwAA8UBsMLaAAD+wN858H+zYzp+rAch
+SerlQ4A/8C8Qf3EARJkMgBvWBwDwB/5OgP/s1pR18WfuF1uEnC32PRcJ4xsDf+BvFX/WHZMBcNv6
+AOgH/IE/d/zTwwIpN/EF9wstQs5a9oPLwB/4W8X/pskAuG99AIzUDwDgD/x54Z95aDV+rQ+hQpSy
+YRLwB/4W8RcGwMAaevytDICRpNmqGwDAH/jzwD9tYQ/SPLvB/aKKkKukUUZTXFAV4A/8ZfFnh/3Y
+ALhvfQDo8Gdlyw4A4A/87Yv/m+1TKS8znfsFFSFXK3ndBOAP/GXxZ92WGQDXDQOgvx7/HNkBAPyB
+v33xz/pzF/eLKEKuWub148Af+Mvif0NmANwyDIAewql/EX/zAQD8gb/98E9b0I20uOWPUInKy8wA
+/sBfFn/TAXDPaAAs1w2AHNkBAPyBv/3wz1gbQrmpKu4XT4TcIdUif+AP/M3wlw6Ae0YD4H3dAMiW
+HQDAH/jbD/+sg5HcL5gIuVNpv4QBf+Bvhr84AO4ZDYAadL33+/RetuwA8Af+wN8++H/RnnLunuJ+
+sUTI3Xp75TDwB/5m+LNumQ6AgBp0TX4AhFJ2RAEDAPgD/2Lgn76sL+WqXnG/UCLkjmU/uQn8gb9Z
+100HwJhWdFN+AIRSzpYCBgDwWqWqiQAAIABJREFUB/7FwD9jwyh8xA8hO5YT/QD4A38z/I0GwJhW
+9Lf8ANDhb3UAAH/gXwz83/64gPJytdwvkAi5c9lPbgB/4G+Gv24AVNfjLzMA+unxtzgAgD/wLwb+
+2ed/4H5hRMgTenN+H/AH/mb4s9P+twKq6/E3GQDdKTuigAEA/IF/UfH/ogNpHl7iflFEyFNK2foZ
+8Af+Zviz0/43ZQbAVWEALCtgAAB/4F9E/NOX+uBX/BBycHGhtYE/8DfD/5rMALhRqAEA/IF/EfHP
+iAymvDevuV8MEfKkhNv/wB/4y+BvOgDuFmoAAH/gX1T8N4yid1kZ3C+GCHlaibO7A3/gL4u/dADc
+LdQACPcD/sC/aPhvGkd5mmzuF0KEPK3MW6eAP/C3iL84AO6aDoBecgNgs/EAAP7AvyD83+yYTnla
+DfcLIUKeWOKsbsAf+FvEn3XDdAAMqEFXzAbAZuMBAPyBf4H475lLebm53C+CCHlib/86APyBv1X8
+r5oOgNGt6LrZANhsPACAP/AvCP+3+5ZRXl4e94sgQp5YbuYbih/bEPgDf6v4Gw2A0a3ojtkACPc3
+GgBZ0gEA/IG/DP5ZR9ZxvwAi5Mklb5wK/IF/gfjrB0A+/sYDgD3rlwyAbOkAAP7AXwb/zN9Wcb/4
+IeTJZT24AvyBf6HwFwbAgOp6/C0OgGzpAAD+wF/utv+PC7hf/BDy5PKy31LChKbAH/gXCn922v+6
+zAC4LB0A2dIBEOYH/IG/Of7fzuJ+8UPI03u9ax7wB/6Fxv9KQQMgSzoANrEB0Bf4A3/jz/lvmYCP
++iHEuaz7fwF/4F8k/K0OgCzpANjEGmF5AAB/z8R/bQjl5WRxv/gh5Mnlvkmj+DENgD/wLxL+hRsA
++fhbHADA3zPxDx9C7zLTuV/8EPL0kiJHA3/gX2T8LQ2AS/oBEOavx192AAB/j8Q/fVlfystI4X7h
+Q8jTyzi5G/gD/2Lhz7pmMgCusQHQkw0Adto/zM/yAAD+Hol/6hcdKDcplvuFDyFPT5PwnGKDqgJ/
+4F8s/C+bDIDbxgOgq+UBAPw9E/9Pm5Lm0SXuFz6E0DtSTO8A/IF/sfGXDgCG/+1RhRkAwN9j8c86
+u4f7RQ8h9I5Sts0C/sC/RPiLA0DEv+ABsKov8PdQ/N/umcv9oocQekeZN08Cf+BfYvxZV9kAGGU8
+AP6yPAB8gb8H4p+xeij3ix5C6B1p1XEUF1IL+AP/EuPPTvtf7W88AK5aHgAhsgMA+Ls3/mkLe1Bu
+ejL3Cx9Cnh77ee3EOb2AP/C3Cf7sVr90ANyyPABCZAcA8Hdv/FNntSJt7EPuFz6E0DtK/XkV8Af+
+NsNfOgBuyQ6AVX56/E0HAPB3c/w/bUrZVw9wv+ghhN5R9oPLwB/42xR/cQDckh0A7LT/qr6yAwD4
+uz/+OPSHkHOU9zaNEsY3Bv7A36b4s67IDICLugHQRXYAAH/3xz+NfdNfdib3Cx9C6B2pvx4G/IG/
+zfH/S2YAXBEGwL/kB0AmGwDA363xZ2nj8NwfIWco/fhO4A/87YK/6QC4KQyA6nSxh8wAyGIDYKUv
+8Hdz/LMOr+V+0UMIvaOcmEcUO6QK8Af+dsFfOgBuCrUU/tpsADD8szayAeAD/N0Yf+HWvyaH+4UP
+IU+PPYJLmNQS+AN/u+EvDgAR/5sjZQaAiH/WxuGWBwDwd3n8WTl3T3G/8CGE3lHKlpnAH/jbFX/W
+ZWEA6PAXB8AFcQBksgGQj7/FAQD83QL/tK/7c7/oIYTeUeaNE8Af+Nsd/4vCAKimx591WRwAwmn/
+lX31+MsOAODvFvi/Zp/5v36I+4UPuVbs42m5yQmkTXhGOS/uUvbDK6R5+TdpE55TbopC+Pu8/290
+tTTxzyhu+IfAH/jbHX922v9yP8MAuGE0ANhp/5W+lgcA8Hcb/F9/3pbeabK4X/wQ/7SJLyn77hl6
+c/IbSv9xCaVEjKDkJf0oaV4vUs9sT8rJTUkxug4pQmrkV9284dKqkWJUbVJOakKqme1JPbcXJS3u
+RymRoyjtx6X05uS3lPX3WeF/L+//350hxdS2wB/4OwR/9qxfHAA3zAdAZ8sDAPi7D/6fNqU3u2Zy
+v/Ahx5b3Np2yH1yiNyd2UtqOzyhpgRclhtbUNYJVQzbFiBpFw9+0YboShKqapfysEyWvGk5pP3xF
+b07voexHV+ldjmeM09e75gF/4O8w/MUBcKNIAwD4uxX+r2c0pewr+Mpfdy9XHUeZl3+ntG/nkXpu
+TwP2pnHEP2GotCpGqef1odRdc+nthX3CL+Lx/udp64Sf+AX+wN+B+FsaAOctDoCvfYC/m+H/ekYT
+0sY94n4BRLaNvcPPunaE0nbMItWMNpQ48kNKDP3QMvxOjL9QsHHKz7sJjxDYXQze/6xLmlYVQ3HD
+P3Iq/PeP/pgWf96Opi/sSqOW9qbAlb40dIU3TVzcnWbP70SRM1rQ5cGVgL8L439BZgBcsjgANogD
+APi7E/4s3hdAZCNIFC/ozdEtlPL1YFKO/FAoUcyN8I8PrmwoqDIljK5Pr7d9Rtn3L3L/MyhOyvk+
+ToH/4ZG1aNxXPanxtuFU55tRharXmgG0aHZbutO/HPB3MfxNB8B1cQB0Nx0AG8QB4A383Qz/1Lmd
+uF8AUcnKvLifUlYG6dH3JPxNU0xoTGl7FpEm9jH3P5fClPrTSu74X/n//7mN/aon1dk1stDwm9Zq
+czCtn9qUHgJ/l8FfOgCuiwOgn+kA2CAOgGHmAwD4uzT+ugHQkftFEBU9TewjSt+zgFSTGpvB76n4
+xwdVMjSkEqnme9ObMz9SXtYb7n9ecmXdOcsV/3sB5WjRnHbUcHtIseE3vyMQQPtH1gH+LoC/OABE
+/K+H6gbAOf0A+NpXj7/ZAAD+Lo8/HgG4WDlZlHn+J0pZNoCUoz4i5ciPgL8F/KUlhHxIqTvnONXh
+wdyURIoL/Zgb/ncGVaCQ5V42g19ao23DaeeEBsDfyfFnXRIHQKiuv/QDYJE4AIaZDwDg7zb4s3LV
+MdwviMhy2rgnlP7dfFJNbKSDH/gXGn9dFSkuv+T1k0gTw//XLpWL+nPD//iID6ndpiC74C9txvzO
+dLdfGeDvpPifFwdAqMUB4GM+AIC/W+HPyrn7J/cLIjIv58ElSl0/zoA+8C8R/nGDDSWFjaDsB5e5
+/Lmm7l3BDf8HA8qSX0Q/u+Mvtm1CQ+DvpPgLA8Df4gDoZD4AVngDfzfD//X0JvRm9xzu2KH88nIp
+6/pRSl7kaw4/8LcJ/oYqkPKLXpR5/Ti9y8tzyJ/v25snuR74C13Wx2H4sxrsGEFHhtUE/k6IPzvs
+V/gBsH4YvdUPAODvLvi/nt5YKO9NKn/8PLysmycoaW4PefiBv83x1xdYgRJndKA3536x659v9uMb
+FBtUlRv+P42t51D8pQcDgb/z4c/6S2YAnDUbAOuHUaZ+AAB/d8OflXV0A3cAPbXs+xcoeYmfZfiB
+v13xl5YwvgmlH94ifJGSLf+M35zfx/1z/j3XDuQyAFhbJjQE/k6G/zmZAXDRbADk468bAF7A3w3x
+Z6XO68wdQk9LEx1FKauCSTm6FvB3AvwNlaf4YTUpdfcim3xy4PWeJdzx3zmpITf8WR03DKZ7wN+p
+8DcdANfkBkCmfgAMNR8AwN8t8BfLPBDOHUVPiL27ZJ/hF+AH/k6Hf9yg8hQrKSliVLEODGbeOEGJ
+X/Tmjj+rrwMP/llqz+i6wN+J8JcOgGtmA4A969cPgKHmAwD4uxX+r6c1ppRpjSnr0q/cgXTnMi/u
+I9W0FsDfRfCXppjZkVJ3L6bMa8coL+O1xXH35uxPpJjRkfs3/IldH1ypRN/yZ6smf9kV+DsR/uIA
+uGY6ALr9i957qx8AQ80HAPB3S/x1NaKc++e5Q+luaRXPKZl9gY8IP/B3KfxjB5Wj2IHGxYXUIsXU
+NsJ3+asW+pNyTm/hF/2c7Vf9Nk9pwh1/VutNQQLwwN858GddNB0A/tXpjGEAeJsPAODv1viLZV/9
+nTua7tKbY1uN4Qf+Lo+/cWX18Dsb/uwnfGfN78wdf7EzgZWBv5Pgf1ZmAFwwDICO5gNguRfw9wD8
+xTKPbeKOpyunTXxJyUsHAH/gzw1/1nA7feVvcfoptA7wdxL8TQfAVasDYJ10AAB/d8c/ZaquN3vm
+c4fUFcs8+wMpx9cH/sCfK/6s3msGcIdfbPOEhsDfSfCXDoCrVgfAOukAAP6egr+uhpS6oj9p41zj
+51V5l5edSWlbp5vDD/yBPwf8WU22DecOv9iK6S2Bv5PgLwwAv2p6/OUHwDrpAOgD/D0Mf33Tm1Dm
+75H0Lvstd2SdNa3iBSXP7wX8gb/T4M/qsHEwd/hlBwDw54o/O+1/QWYAnNYPgBUFDADg7xn4i01p
+SKlf9qCch5e4Y+tsZd04TqqJDYE/8Hcq/J/6lyZfJ/gOALEdY+sDfyfB/4zMADivHwALChgAwN/j
+8GclCzWgN3sX07ucTO7wOkNvjmwilRz8wB/4c8b/qZMdAtw//CPg7yT4mw6AK4UeAMDfo/EXe72o
+D2le3uUOMM/Sv5kD/IG/0+LPWvR5O+7ws+rvGEFX/csBfyfBXzoArsgPAC/zAQD8gb+0yexuwBLK
+e5vGHWNHlvs2jV6vCgb+wN+p8Wf9OqoOd/xZ/Vf5AX8nwl8cAFfMBsA/2QDoYD4AlvUB/sDfCH+x
+lDkdKfvqQe4wOyL208kpi3yBP/B3evxZUf3LUlMn+CTA4k9bA38nwp913mwAVKM/u8oNgLWGAQD8
+gb8U/+TJn+hLWz2ctKpo7kjb7Z1/ejIlf9kH+AN/l8D/CcvPOc4BHAyuCfydCP/TZgOgBZ3zkxsA
+aw0DAPgDf0v4C036hJKnNqbME9vpXa6WO9g2xT9VRcnzegB/4O9S+LN+Hcn3MUA/ye1/4O8c+BsP
+gBZ0eYTcAFhrGABvlvUG/sDfOv6S0sKCSBvzgDvcNsE/RUHJX3QF/sDf5fAXG8bxLsC+4bWAv5Ph
+bxgAOvzNB8BywwB4uzbYfAAAf+BvAX9W0qT6QhnfzKbc5ATuiBe3vLQkSv6iG/AH/i6L/2O/0nR8
+WE2qy+FngUOX9AL+Toi/bgBU1eNvPAC+NAwAhr/ZAAD+wL8Q+AtNrE9J05tT5pk99C4vjzvoRXrn
+/yYVz/yBv8vjL7b0szYOxb/NxiA6O7AS8HdC/Nlp/3N9zQfAKekAEPE3GgDAH/gXBX9JqeHBlOsq
+hwSzMyllWQDwB/5ugT/rkV9pmrSwu0Pwb7BjBB0OqgH8nRR/9k7fdACclQ6AN+xz/6YDAPgD/2Li
+r6seJbFDgqe+4Q98Ab2OCAH+wN+t8Gfd9y9NfuH+dsX/410jadvYT4C/E+NvOgAuSQeA8E7fdAAs
+NR0AwB/4FxF/sQn16PViX8p5epM79Kbl5eVR6sZJwB/4ux3+j/xK0aO+pSjKrxTN+aKDXfBvtSmY
+DgXjnb+z4y8dAJcKHABrTAcA8Af+xcdfWsa3cygvI4U7/GLpu+cDf+DvtvizHua3eWIjqr8z1Gb4
++4T3o/MBFYG/C+AvDoBLJgPgpNkAWGM6AIA/8LcN/rrqUvJnbSjz4j7u+L/ZtxL4A3+PwF/s3ODK
+9Om8TtRoe/G/LbBP5ADaPL4h3fHFaX9XwZ911mQAnGEDoIt0AKwxHQDAH/jbFn+WmjW+Lr1eOZhy
+VTFc8M/Y+xXwB/4ehT/rQX5XBpSnNVOaUvAyL2qwI6RA9DtsGEzT53WmH0Nr40t+XBD/U3IDoK90
+ACyzMgCAP/C3Mf76pjWjt3/sdPBt/y+BP/D3WPyFfHVF+ZaiW/5l6KfQOrRlQkMKn9aMFn3WhpbN
+aEXrJjWmXWPr0dGg6vhhHxfH32wAhEgHwHzTARBkGADAH/jbC399H1PKIi/KeXzV7vinbZkK/IE/
+8M/H37T7ppnAD/xdE3+jARBidQAEGQYA8Af+DsBfaJyujN3zKS8z3ebw52W9odfhw4E/8Af+wN/j
+8GedYQMgxHgA/GE8AIIMA+AruQEA/IG//fAXS/qsLb39Ywe9y3pjE/zZVxMnz+8F/IE/8Af+Hok/
+O+1/xtd4AJw2HgC9CxgAwB/42x9/oyEwrSm9PRBJeW/Tio1/1qXfSD2tBfAH/sAf+Hss/uxWv3QA
+/GU8ANoVMACAP/B3LP7qcXVIPbYOqViTG1PGD4tJG/+00PDnPLykv+UP/IE/8Af+noy/dAD8VbQB
+APyBP0f8TUpe6EUZPy2l7PvnDeBnZwrjIOv6Ucr4fiElfd5RDz/wB/7AH/h7Ov7iAPjL4gBYKjcA
+gD/wdx78ddUm1Rhr1QL+wB/4A3/g38W40zID4IQwAObJDYBewB/4A3/gD/yBP/B3cfz/kBkAf1oe
+AEMoQxwAwB/4A3/gD/yBP/B3WfxNB8BFcQB0NhsAQwwDAPgDf+AP/IE/8Af+Lo2/dABcFAeAr9kA
+GGIYAEvkBgDwB/7AH/gDf+AP/F0Jf3EAiPhfHG42AHoZBsBquQEA/IE/8Af+wB/4A39Xw5/1pzgA
+hhsGwHHdAGhLGeIAWC03AIA/8Af+wB/4A3/g74r4nxAHwHCZAZAhDoDVcgMA+AN/4A/8gT/wB/6u
+ir8wAHwMA+CC2QD4Sm4AAH/gD/yBP/AH/sDflfFnz/rFAXDBbADMlRsAPYE/8Af+wB/4A3/g7+L4
+iwPgQuEGwGDDAAD+zoX/l70pKWyEpBBKXhEI/IE/8Af+wB/4y+LPOiUzAI6ZD4DBhgEA/PnjP687
+Je3fQEnXL5M6Lo3UKo3Fkh4+IfW545T081pKWjeZkmd3BP7AH/gDf+Dv4fgflxkAp8wHwGDDAFgs
+NwCAv8PwX9yXkk4dsAp+oYp6ROqjeyhp6+eUtMAH+AN/4A/8gb+H4W86AM7rB8A/xAHQ0zAAIuUG
+APB3FP5Ju5eWHH5LPXpB6gPbKWlpAPAH/sAf+AN/D8BfOgDO6wdAVTrWSRgAbQwDIFJuAAB/h+F/
+5rD98DftpZLUl89S0i/rKWlVCPAH/sAf+AN/N8RfHADn9QOgufDXxgMgUm4AAH9H4a/+bbPj8Jcr
+PoPUl05T0p6vSb00APgDf+AP/IG/G+DPOqkfAM3p/DDdADiqHwBL5AYA8HfYM/8NU/niL5MqLpXU
+F06SevcKUi8LJPW0ZsAf+AN/4A/8XQz/Y/oBoMOfdVI/AL6QGwA9gL+j8P+8I6ljkrmDX6iex5P6
+0hlS/xBO6mWDgT/wB/7AH/g7Of76AZCP/znrAyBQGADA3zEf9Us68TN/2EvSnTukPraX1Jtnk2pK
+M+AP/IE/8Af+ToQ/O+1/0ruqHn8rAyBQKJ0NAOBvf/yXD+QPuK27fJ5UP0aQaulg4A/8gT/wB/6c
+8WeH/dgAOGcyAI4YDwAd/m/YAFhkaQAAf1t+w5/65H7+YNsxVWwqqS7+Sar9m0m1ZBDwB/7AH/gD
+fwfjz/rDZAD8YTwAeujxfxNhaQAAf5t+ve+MZqRmB+2cAGqHxT56eOwnUn3pDfyBP/AH/sDfAfgf
+tT4AWgsDQMRffgAAf5t/t//G6fxB5nl34O49Ui3oC/yBP/AH/sDfjvgXOADS2QCIsDQAgL89fthH
+ff4Yd4SdIdWPkcAf+AN/4A/87YS/xQHQ8R/0nnDaf7GlAQD87fWTvi7z0T9HdOUCKSc2AP7AH/gD
+f+BvY/xZJ0wHgHdVOiwMgDmWBgDwtxf+SV8N4I+us3XtMvAH/sAf+AN/G+N/xHQADG0u/LWVAdAd
++NsJ/+TJDShpz3L+4DphqgM7gT/wB/7AH/jbEH+jATC0OZ0t2QAA/iXBn6U+f4I7ts6acnkw8Af+
+wB/4A38b4a8fAPn4Wx8A4dYGAPAvKf7CAGA/y+sE2Dpjqjt3gT/wB/7AH/jbCH9hAHhV1eNveQCE
+WxsAwN8W+CdP/oQ7ss6e6usRwB/4A3/gD/xtgD877S83AA4ZDYBwawMA+NsK/+QlftyBdfZUp48A
+f+AP/IE/8LcB/odlBsBxwwBoJZz6tzwAgL/N8Gd5+BcAFTblpCbAH/gDf+AP/EuIv+kAOGM0AD63
+NgCAv03xn/wJJf28hjuurpAqYjzwB/7AH/gD/xLiLx0AZwo/AIC/rfEXBsDxvdxxdYVUv20H/sAf
++AN/4F9C/MUBcKbwA6Ab8LcD/smTPqGkCye54+oKqc4eB/7AH/gDf+BfQvxZx2UGwMEOsgNgEKUv
+7Ab87YA/S33rJndcXaJbt4A/8Af+wB/4lxD/QzID4JiX7AAYRG/CdAMA+Nsef2EAPH7JH1cXSPV3
+FPAH/sAf+AP/EuJvOgBOyw8AHf6sNNkBAPxLir8wABRvuePqCqnu3AP+wB/4A3/gX0L8pQPgtPwA
+6K7HP0N2AAB/W+CfNL0Fd1hdJdW1K8Af+AN/4A/8S4i/OABOyw+AlpS+sLsef/MBAPxtgb8wAOb3
+5A6rq6Q6fQj4A3/gD/yBfwnxZx3rYz4AfhcGwGzdAMiQHQDA32b4T6pPScsHcYfVVVIe2An8gT/w
+B/7Av4T4s3f6pgPgaMEDAPjbFP9J9Um9Zjx3WF0l5ZYvgD/wB/5OiP+90VUpOqwhKXa2JNUPbSnp
+1470+kgXSvqlPSn3tKH4bS3p2cK6dCOwPPB3AvxNB8Cf0gGQJjsAugJ/G+MvDIDtc7nD6iolLhkE
+/IE/8HcS/O8ElafnS+qT+qd2AvaFLWFnS3o4qxZd7Vsa+HPCXzoA/ix4AAyktAXWBgDwLw7+SRPr
+k3pvJHdYXaXECY2AP/AH/pzxv+b1Pj2ZU4uS93coEvymKb5rTXdGVQH+HPAXB8CfBQ+AgQUMAOBf
+XPyFAXBkD3dYXaJnccAf+AN/rvj/ix5Mri7c4i8J/KbFbmpONwZXAP4OxJ91VGYAHOjwP9IBMLCA
+AQD8S4K/MADOHeePqwuk+uss8Af+wJ8X/n3ep2cLPqbXhzrbFH8x9S/t6fboKsDfQfj/LjMAjrAB
+0F4/ALoVMACAf0nxFwbAnTvccXWFVAd3A3/gD/w54H8zoCwlbGthF/iNOtyZni6qR3/1Av72xt90
+AJwa2oyO9NEPgBaUvsDaAAD+tsBfGADPYrnj6gopdy0B/sAf+HN45v98cT37459fysHOdDOkEvC3
+M/7SAcDwPxUsHQCzrA0A4G8r/JMm1uMOq6ukXDUK+AN/4O9g/B9++qHD8Jc+Drg6sBzwtyP+4gAQ
+8RcHwG/WBwDwtyX+SdOacIfVVUr8vDvwB/7A34H43+hXRv95fkcXs6Ep8Lcj/qwjfaro8Wcdtj4A
+ugB/W+LPmtWOO6yuUuL4hsAf+AN/B37O/8XS+lzwF7s5ohLwtxP+7LT/kd6GAXDS+gAIoLQvuwB/
+W+LP+qI7d1hdIVVcGvAH/sDfgfizd//Jv3fiOgDitjQH/nbCnz3rFwfASesDIIAyVhkPAOBvA/wn
+1KOk+V7ccXWJoh4Df+AP/B349b4vv27AFX/9XYCQSsDfDviLA+Ck9QGgw186AIC/jfBnLfTlj6sL
+pLp8AfgDf+DvwO/2V+5pzR1/1uOFdYG/HfBnHZYZAL8aBkBXPf7iAAD+NsR/Qj1SL+nPHVdXSHn6
+MPAH/sDfQfjfDizPHX6xxN2tgb8d8P9NZgAcMgyA5pT+pZUBAPxLjL/Q0oHccXWFlEf2An/gD/wd
+9JO+T+bW4Q6/tCsDywF/G+NvcQC0YwPgM+MBkC4dAMDfNvizlg3ijqsrpNy3FfgDf+DvAPyv9Hqf
+oiMbc0df2t2J1YG/jfGXHQC9ZQZAunQAAH/b4T+hLiUtD+SOqyuk/D4C+AN/4O8A/FlxG5txR1/a
+/RkfAX8b4282AIJkBkC6dADM7wL8bYn/hLqkWhHEHVdXSLl7FfAH/sDfAfizEnY44Hv/i9CDOXWA
+v43xZx0SB0CQYQDsFwdAmnQArGQDoDPwtyH+atayIdxxdYUSv/sa+AN/4O8A/Fnqve24oy+NfRIA
++NsW/1/FARBkGAAHxQGQKh0AK1kDLA8A4F88/MezATCYO66ukPKbZcAf+AN/B+DPinXGRwDA36b4
+mw6AP2QHQD7+FgcA8C8+/sIAwCHAwpT47QrgD/yBvwPwv9zrfXoV1pA7+tJuj60K/G2MP3vWLw6A
+P2QHwPyuevxlBwDwLxn+rK8CuOPqCil/XAP8gT/wdwD+rGeLHPfzv4XpyuDywN/G+IsD4A/ZATCz
+uXDoz+IAAP4lx5+1yJ87rq6Q8DFA4A/8gb/d8WdFTa7OHX2x5IOd6FzvD4C/jfFnHZQZAPt0A6CZ
+5QEA/G2DP2uBN3dcXSHVwT3AH/gDfwfgz7riW4pSDvL9ISCx6A1Ngb8d8N8vMwB+L3AAAH/b4T/+
+Y1LP68UdV1dI+edB4A/8gb8D8L/E6vk+xW5wjoOAd6fUBP52wN90AJwocADM6wz8bYk/6/Ou3HF1
+hVRXLgJ/4A/8HYQ/6+HMj7jjL739D/xti790AJyQDoC2cgPgazYAOgF/W+I/7mNSf9qOO66ukOrv
+KOAP/IG/g/AXi9/G9wuBoubUAf52wl8cACekA6CX3AD4mtXfbAAA/xLiz5rUkDuurpDqhQL4A3/g
+70D8/+r5Pt0OrcwNf9Uv7elsz/eBv53wZ/0uHQBDdAPgF6MBkI+/6QAA/jbAXywmmTuwrpAitDbw
+B/7A30H4i71Y0cDh+Kcc7kw3RlYB/nbEf590AAzRdcBoAMzrosdfOgCAvw3xZ91/wB1XVyhxdk/g
+D/yBvwPxF+r9PsU5+FHA/c9qAX87468fAPn4HzcaAJ82Ew79mQ4A4G9j/FmXz3PH1RVKXDkG+AN/
+4O9I/Hu+Txd7vk+X/UpT4p42DsH/6fJPgL8D8BcGQK8qevxNBkBTswGQKg4A4G87/FknD3DH1RVK
+3LkE+AN/4O9g/C/2/Bdd7PEvuuJfmhJ2tbIr/s9WNKDT3YG/I/Bnh/3YADhemAGQJg4A4G9b/MfV
+IfXvO7nj6gopf9sJ/IHq+ma6AAAgAElEQVQ/8OeAv74+79PL8EY2h5993O/utA/xzt+B+LMOyAyA
+n00HQJo4AOZ2Av62xn9sHVJ9H8YdV1dI+edh4A/8gT8n/C9IujepBqn2trUJ/rFbmtOlgHLA38H4
+/1KYASDin7aCDYCOwN/W+LO2zuGOqyukunUb+AN/4M8ZfzF2N+DRvDqU/FvHYsGv/L4t3RpXDZ/z
+54S/6QA4ZjoAUsUBsILVz/IAAP7Fx58VPoY7rq6Q6nkC8Af+wN8J8D8v1v1f9JfXB3RnXDV6/nUD
+Uv3czir6im9a0+MFdenasEp0pju+3pcn/tIBcMxoAPw3vfdaHAD5+FscAMC/ZPizFvfjjqsrpErM
+Bv7AH/g7Ef6scyZd8itD10dUor+n1aQHn9emOxOq09UhFei8yS/6AX+++IsD4JjRAKhCP7URB8Dc
+znr8ZQcA8C85/qzPOnLH1VVSjKwN/IE/8HdS/FlnTTNBH/g7B/6s34wGQFP6rac4AGY0FQ79WRwA
+wN82+LPG1+cOq6uUMKEp8Af+wB/4A/8S4v+z0QBoSkcHGw2AJpYHAPC3Hf5CtUn9SsUdV1coYXoH
+4A/8gT/wB/4lxN8wAHT4F24AAH+b468aUxtfB1zYATCjE/AH/sAf+AP/EuKvGwCV9fgXPAC+6Aj8
+7YC/0KUz3HF1hRRTWgF/4A/8gT/wLyH+7LT/rz3NB8Be2QGwnA2ADsDfHvizOwBHf+SOqyukmNAY
++AN/4A/8gX8J8Wfv9E0HwK+yA2C5lQEA/EuMv9CeVdxxdYWAP/AH/sAf+Jcc/8INgOVWBgDwtw3+
+rPXTuOPq9EU9Bv7AH/gDf+BvA/xLNgCAv+3wZ33pyx9YJ095+ijwB/7AH/gDfxvgb30ATG8inPqX
+HQDA37b4s8bX4w6ss5e4eS7wB/7AH/gDfxvgz9ovMwB+bC0MgMbyAwD42x7/MbVINboWqaMecUfW
+mUsY2wD4A3/gD/yBvw3w3yszAPb3sDYA5nQA/nbCX+jEPu7IOmvKQ98Df+AP/IE/8LcR/qYD4Ehg
+AQPgtX4AAH+b48/asYA7tM6YKjqJ4qXv/oE/8Af+wB/4lwh/6QBg+FsdAKn6AQD87YG/kv3rfB/u
+2DpjihUjgT/wB/7AH/jbEH9xAIj4WxwAqfoB0B742wl/MdULBXdwnSnFmqnAH/gDf+AP/G2MP2tf
+D/MB8IN+AHzRUY9/6nJ/8wEA/G2KvxLnAIzxj5wE/IE/8Af+wN8O+LN3+qYDYJ9+AExrTK/1A8Df
+fAAAf5vjLwyA8DHc4eXe0xhSzOsL/IE/8Af+wN9O+JsOgMPSAZCiHwD+5gMA+NsFf+Woj4TU0Wr+
+CHNIdfUyKXcuxWl/4A/8gT/wtzP+0gFwWH4AdDAfAMDfrvizVPu3csfYYejfuUvK3WGUML0jvuQH
++AN/4A/8HYS/OAAOyw+ARuYD4PP2wN/O+AvN7MAdZruB//A5KQ/upsTIiaQY3xjf7Q/8gT/wB/4c
+8Gf9IjMAvpcdAMukAwD42w1/8S7Acfc5DKi6doUSv1tJCbN7UsLQKrrwq37AH/gDf+DPDf8fZAbA
+L2wAtDIdAMukAwD42xt/oVlducNdbPBv3iLlz5tIsSKUEkZ9bEAf+AN/4A/8gb9T4G86AA7JDoBl
+0gHQDvg7Av+RrA9JtXcNd8wL7Ek0Kf88RMpdy0ixeBApRtamhKFV86sC/IE/8Af+wN8J8ZcOgEOy
+A2COdAD4mQ8A4G83/MVUl87xR17spZJUZ44K2Cd+FUQJ4xpQwrCqhoZWBf7AH/gDf+DvAviLA+CQ
+7ACYKh0AfuYDAPjbHX+h8fVJffUSn1v5d/4m5ZEfKXHjLEqc2ZUUw6pRglBV84A/8Af+wB/4uwz+
+lgbAHuMB4Gc+AIC/Y/Af+SElssbVI9XF0/YFPzqJVGePk3LXUkpkt/JH1yHF8Gq6hlUD/sAf+AN/
+4O9G+LPT/r90Nx4APxsPgPbmAwD4OxZ/ViirJim/D7fdu3v2cbxTv1Pi1vmU+HkvUgyvbgBfGvAH
+/sAf+AN/t8Of3eqXDoCDxgOgofkAmN0O+HPCX0w5pTkpN88h1fk/SB2fUbjn9uwb9n7bIfznEhf0
+o8TRdUkRUj0f/erAH/gDf+AP/D0Mf+kAOFjgAFiqGwDAnx/+Zo2oScqlQaTcE0aq7yOEf1VumUvK
+iPGUuLA/KSY0JkVIDR32pgF/4A/8gT/w91j8xQFw0GQA7DYbAEt1pQgDAPg7C/6JI2rIpmCF1AD+
+wB/4A3/gD/xl8Wf9bDIAfjIbAEulA6At8Af+wB/4A3/gD/xdHP89JgPgd/0A+D/5A+Bz6QDoaz4A
+gD/wB/7AH/gDf+DvcvhLB8Dv+gFQmXa3ZANginQA9DUfAMAf+AN/4A/8gT/wd0n8xQHwu3QAdJcM
+gBRhAPQ1HwDAH/gDf+AP/IE/8HdZ/Fk/SQfAIN0A+I4NgGRhALQzHwDAH/gDf+AP/IE/8Hdp/HdL
+B8AgXXsNA6CB+QCY1Rb4A3/gD/yBP/AH/i6Ov24AVNLjb30AfCUdAMAf+AN/4A/8gT/wd1X82Wn/
+n7oVZgB8JR0AwB/4A3/gD/yBP/B3ZfzZYb+CB8BXVgYA8Af+wB/4A3/gD/xdDn/WXpkB8K1+AMyW
+DgBf4wEA/IE/8Af+wB/4A3+XxP87mQHwo34ATJYOAF/jAQD8gb8T4R8/vRMpti0g1Z+HSX3vAanj
+Ukn9UkGqa5cp8dgvlPjNCoqb1Ab4A3/gD/yBfz7+pgPggPwA8DUeAMAf+DsJ/orwCaS6foWS1DmF
+SnnuBMWNbw78gT/wB/4ej790AByQDoAW+gHQ1ngAfGY+AIA/8Hc0/ooNs0j99FWh4ZemTkgjxdb5
+wB/4A3/g79H4iwPggHQAdNMPgE+MB8AS8wEA/IG/I/FPWDCQ1H/fLxb8pqluXBMeCwB/4A/8gb8n
+4s/6UToABuoGwDdmA2CJ+QAA/sDfUfjHT2pNyrPHbAK/0d2A2GSKm+ML/IE/8Af+Hof/t9IBMFDX
+D2YDYIn5AAD+wN8h+I+oQ4m/bLE5/KbFLwsF/sAf+Od3uUs1ut+1Gb3s1pliuvek+G5epOrRjxK7
++1Bc9z4U3a07Pe3anm52qUenO5cD/i6Kv34A5OP/m9kAmGU+AIA/8HcE/oqvR5P6eZzd8RfuBKiy
+KX75KOAP/D0W/7NdytDDbi1J0d1XwL4oRXfvQde61AH+Loa/MAC6VtLjbzwAJpkPgOTP2gB/4G9X
+/NntftW5PxwCv9mdgJXjgD/w9yj8/+z8Ad3r2pgSu/ctMvxyQ+Bil2rA30XwZ4f92AD4rTAD4PUS
+H8MAAP7A3w74J+5exQV+48cBIcAf+HsE/he6VBJu6ZcUftMedG1Jxzr9E/g7Of6sH2QGwC7TAcDw
+1w8A4A/8bYx//KxepL7/gDv+YnGLBgN/4O/W+F/rWssm7/ot9aJbVzrR6QPg78T4fyMzAL43HQAi
+/sIAmCk3AIA/8C8m/iG1Sbl/K3fwTVPHp1HsrN7AH/i7Jf7sgJ+94JcW2703ne5cEfg7Kf6mA+BX
+0wGQPKuNYQAslhsAwB/4Fw//xLUzSP0ykTv2FkfAKyXFTGwN/IG/W+F/pWsNUnb3d8gAYD3v1oWO
+dvon8HdC/KUD4FfTAcCe9esHwGK5AQD8gX/R8Y+f1p5U1wr/9b08Uz2NpuiQusAf+LsF/ue6lC/W
+Kf+Sdr9rS+DvhPiLA+BX0wHQXDoAFssNAOAP/IuOf+KeMO6oF3kE3LlL0cPrAH/g79L4s1506+xw
+/MUudKoO/J0Mf9b3pgOga2XaqR8An8kNAOAP/IuGf8JcX1JFPeSOebFHwL0oih5RD/gDf5fF/0qX
+GtzwZ73q1h34Oxn+u0wHQEBT2qMfABPlBkBr4A/8C41//JhPSHn0J+6A22QEPHhCr0LqAn/g73L4
+s9hn9HkOANblzh8BfyfC32gABDSl/YUeAMAf+BeAv2L7QlLHpXKH26YjIOoRvRzVCPgDf5fC/3rX
+WtzxZ8V07w38nQh//QDIx79wAwD4A38r+CfM9SP1vSjuWNsr9dNoejWhNfAH/i6BP4t9MQ9v/MVO
+dSoP/J0Ef2EAdKmkx18cADssDoBP5QYA8Af+FSl+VD1SHv6BO9AOGQHRKno1rQvwB/5Ojz/7Fb/4
+7l7c4Re73rk+8HcS/Nlp/z0mA2C38QBoXcAAAP7AvyIpVk+lpBg1d5gdOgLiXlP0HD/gD/ydGv+/
+ulThjr60p107An8nwX+nyQDYZzwA6hUwAIC/x+MfWoeUZ45yx5hbiW8pds2nwB/4OyX+rJtd63JH
+X5qimw/wdxL8pQNgX9EGAPD3dPwTFg4k9fMY/gg7QQn7tgF/4O90+LPudGvAHX3TDnf4J/B3AvzF
+AbDP4gCYKTcAgL9H4z+yHimP/MgdXWcr8a9z9Dy4FvAH/k6DPyuqa3Pu4Jt2rENp4O8E+LN2ywyA
+7c3/P3qPvdM3HwCtgL8H45+wItSpv7+fd+onr+jF1C7AH/g7Bf6sx93acgfftJMdywN/J8B/h+wA
+qETbm8kOAG9hAAB/D8R/aHVS/rqdO7CukDohnaJXjAX+wJ87/ie6/JPudmvMHXy5RwDAnz/+5gOg
+ifDXMgPAWyiJDQDg71H4x09qRarbt7nD6mrF/7wF+AN/rvizbnRxvkOAwN858DceAE1o3wDZAaDD
+P8XiAAD+7oq/Ykmwx328z5Yp79yl5xPbAX/gzwX/E53/SVe7fMgdfWmvunUD/k6Cv2EA6PC3OAAY
+/imL5AYA8HdX/BMiJ5NamcUdUVePPRKI2fAF8Af+Dsef9WfnMqTs7s8dfrGorq2Av5Pgz/quS0U9
+/uIA2KYbAHWFASDibz4AgL+74p+46QvucLpbigun6emIhsDfjfA/712JLgc1pKtjO9PV0R3ogn91
+p8KfdbzzP+llt67c4Rc717E68HcS/Nlp/+86Gw+A76QDIIkNgEVyAwD4uy3+W+Zzx9JdU8cm06uw
+ycDfRfG/4FWebs4eSE++30SKRy9k/4wTH7+kp798QzdmDnAK/Fm3uzrHdwEouvvSwfwDgMCfP/7s
+Vr90APwiHQDstH/Sp3IDAPi7K/4Ji4dwR9ITiv/zCD0Jrg38XQT/y4Gf0JM9G0kVm1KkP+eEqKd0
+49N+XPFnne1cgTv+rAdd2wJ/J8JfOgB+MRsA4+UGQEvg76b4xw3/CN/s58BULxLoZcQ04O/E+F8b
+1Zae/17yL716/P1mbviL3ef8hUCJ3fvS8Y5lgb8T4S8OgF8KNwC8dAMA+Lsf/oMrUuKuZdxR9MSU
+f0fR8y8HA38nwv/K8Gb04vB+SlJl2+zPOfqvi3TOrzoX/I91/ied7FxauAXPawDc7tIE+DsZ/qxv
+ZQbAVvMB4KUbADOsDQDg76r4s9RPX3HH0JNLuHSOnkzpAvw54s8O9D3/7Xu7/RnH3bpLZ32qOhx/
+Xf+ga13qcME/ultPOtThX8DfyfDfJjMAvmUDoKnRANDhn7LQ2gAA/q6Mf/yMztwBRLrij+6nx6Nb
+AH8H4n9l8Cf09KdtDvnzZXcCzvQq63D8j3XSdb9rS4fir+jel050LAf8nRB/0wHwMxsAnY0GQCs9
+/pYHAPB3ZfxZipWjucOHjIvZt4MeDqsH/O2I/+VBdenpj1sc/mf7/PCvXPA/Kvwr+1hgN4cNgIud
+PgL+Toq/dAAw/H/ubzQAPtYNgIXWBgDwd3X8hQGwbQF38JCFIbB/Bz0c2RT42xD/y4H16On3m7j+
+ud7fvNTh+Iud6lSW4rt72R3/u12aAX8nxl8cACL+5gNghrUBAPzdAX/hAOB3K7lDh6wXe+RnejSh
+PfAvAf43JnTTHe5zgj9P1o25wQ7Hn3VE+Pf/RY+7tbcL/AndfelcpxrA38nxZ33DBkB/4wGwRRgA
+46wNAODvLvjHDa5AiTsWcb8YosKVcOkCPf1qFN33Lw/8C4N/r1J0d0EoxV65zP3PzjRV3Gs6H9zM
+4fjr6/g/dLtLQ1LZ8KuC2YG/43jm7xL4s9P+33QyHgDfFDwAgL874c9SbJjF/WKIipbyWRy93LWK
+ooY3BP4y+N8Y15me7AynxCfO/emW+PuP6bR3VcfjLwyAf9Dhjv+g0x0r0KOubUs0BOK696FrnesJ
+3/QH/F0Df3arXzoAfip4ALQA/m6GvzAAVk/hfiFExUyZRXF/HKLHcwZ4PP43xnWiJ7siSBH1hP+f
+SxF6dng/N/ylnexUlm52aUDPu3UuFPrsHMH9Li2Fg374hj/Xw186AH4qeAD0oaTpLYC/m+EfF1iB
+EtjP/jrBhRCVrMSox/Tq2wh6NL23x+B/57P+9HTPBlI8eMr9n39JurVkAlf8WYckHevwAZ3vXJ2u
+d6pP97o0pyddO9CDLm3oVudGdKlTbfqzY0X8qp+L4y8OgJ8KHgB9KGVBH1JbHADA31XxZ8VPbsv9
+AohsmypaRTEH9tDTFRPofmhTt8H/WnAjehA2k16dPEqq+DTu/5xtlTL2NZ0LauIU+Isd7GDe7zIB
+f9fEn7VLZgBsNh4AOvyTLQ4A4O/K+IslxSZxvwgiOwLzPJ5ijuynp+Gf0v2xbV0G/+shzSlq+WR6
+8fteUjx8zv2foz2LuXYD+AN/h+G/RWYA7DIeAC31+MsPAODvDvizlCf2cb8AIseleqWi2D8O0bON
+C+nRklEUNa033Rn6CVf8bwxtRHdnD6CHa+bQq6O/kvJ5Avd/To4u6pu1wB/4OwR/0wGwVxwATYQB
+UIeSprfU428+AIC/u+AvnANYOoz7xQ85R/HXr1PchTMUd/YUvfr1O3q2eQk9XDqW7k33ortj29Ht
+YQ3pZv+qxcL/RtAndHdKL4paMoYeb1pML3//keKuX3er2/kl7ernQ4A/8Lc7/tIBsFccAJ3EATC2
+DqktDgDg7074xwWWp7hB5UkV9Yj7xQ+5VqpoNSU+fE4Jt+5Q7IWzFHvhjHkXz7n8IT2H/jONSaKz
+gY2AP/C3K/7iABDx39tPNwA2sQGgsjgAgL874h87qDwlhE3gfvFDCLHzADeBP/C3K/6sneIA6Kdr
+p/UB0Bz4uyn+YqrrV7hf/BBCOfRg90bgD/zthv9mcQDk4/+j9QHQm9TTrA0A4O/q+LPiP+3G/cKH
+ENJ1ZfZg4A/87YK/MAA6VtTjb2UA9KbkL60NAODvDviLKTbO5n7hQwjlkDImmU71rwP8gb/N8WeH
+/dgA+NH6ANDhb3kAAH93wj92UDmKHViOlEd/4n7xQwjlUPSlS8Af+Nscf9YOmQGw0TAAWujxlx8A
+wN8d8RcKqoZPBSDkJN3bGQn8gb9N8d8kMwB2GAZAbVJPszYAgL/b4p9f/LSO3C98CCFdl6b3A/7A
+32b4mw6AH4wGwBhrAwD4uzv+Yoo107lf+BBCOZT4Ukkn+38M/IG/TfCXDoAfjAbAf1kbAMDfU/DX
+VZYSf9vJ/eKHEMqhV5ev0JEu7wN/4F9i/MUB8IPRAKhIGxtbHADNgL+H4R8bUFZ3KPDMMe4XP4RQ
+Dt3bHg78gX+J8TcfAI2Fv94gPwB6kXpqM+DvafiLBVXFlwQh5CRdnOoH/IF/ifDfaDQAGgttlx8A
+vSh5vmEAAH/Pwj9GbFgtUkU95n7xQ8jTUzyLp2N9qgB/4F9s/A0DoLG1AaDDXxwAwN9D8c8vdmxj
+Ur9UcL8AIuTpPT12EPgD/2LjrxsAFawNgOZ6/FkquQEA/D0G/5iAMhQzoAzFzuhK6tjX3C+ACHl6
+1xZPBP7Av1j4s9P+OzpYHAC1SD3VMACS5AYA8Pc4/MXi5vUjtTKT+wUQIU9OFZ9GfwQ0AP7Av8j4
+s9P+22UGwHphAIw2DIAkuQEA/D0Wf7F4/HwwQtx7dfU6Her8PvAH/kXCf4PMANhmOgCS5AYA8Pd4
+/FnRA8qQYtdy7hdAhDy9u1tWAX/gXyT8TQfA96YDQCU3AIA/8M/HXyxx3zbuF0CEPL0/h7UF/sC/
+0PhLB8D3pgNAKTcApjQF/sDfCP/o/roUB77jfgFEyJN7dfkq8Af+hcZfHADfmw6ARnIDYJ6VAQD8
+PRr/V/kp8JXBCHHtypLJwB/4Fwp/1jbTAdChIq0zGwDzrAwA4A/8pSMAdwIQ4lbiKxUd8aoO/IF/
+gfivNx0A/o1pq9kAmGdlAAB/4G/SSzYCDu/lfiFEyFN7uP974A/8C8TfaAD4N6Y9ZgNgSjPLAwD4
+A38Z/MUUB3dzvxAi5KmdGdsD+AN/q/jrB0A+/sYDYNRHlgcA8Af+VvB/2b80vehXmhIOfMv9QoiQ
+J8a+GwD4A39r+AsDoH0FPf6FGwDAH/gXAn+x+G9Xcb8YIuSJXZw9FPgDf4v4s9P+W2UGwFqLA2By
+U+AP/AuNv1js+s+5XwwR8rReXbsB/IG/RfzXyQyALdYHQBPgD/yLhP/z/GLDp3C/ICLkaf05qgvw
+B/6y+JsOgN3WB0BPswEA/IF/YfAXi/4qhNSJb7lfFBHylO7/uB34A39Z/KUDYLf1AdDTbAAAf+Bf
+FPxZz/xL06u5A0gdm8L9woiQJ8S+FwD4A385/MUBsNtkAKwxHgA9zQYA8Af+xcFf7MWk9qR6Hsf9
+4oiQJ3R6og/wB/5m+LO2mAyAzWwANGQDYORHwql/0wEA/IF/SfDXN+ITUt6+w/3iiJC7d2vT18Af
++Ju11mQAfMcGQHv9APjQbAAoxQEA/IF/CfB/KhZYlRQXznC/QCLkzj0+9BvwB/5m+EsHAMP/Oz8r
+A0AtDgDgD/xtgb+kuP07uF8kEXLXXv51GfgDfzP8xQEg4m9xAKjFATCpCfAH/jbF/wnLrzTFbP6S
++4USIXfs5ZWrwB/4m+HP2swGgJ/xAFgtHQAi/uq5bAA0Bv7A3+b4i734YgCpYpK4XzARcqeenT4F
+/IG/Gf7stP/mdsYDYJN0ACjFATCX1cPyAAD+wL+E+LMe+5WmZ2Oak/LO39wvmgi5S39/vw34A38z
+/NmtfukA+FY6ABLFAZCPv8UBAPyBv43w1zewCiWcOsL9womQO3RhbijwB/5m+EsHwLeyA2ByUz3+
+sgMA+AN/W+PvV5oe5Re9ZSElKbO4X0ARctXUqmz6vVcV4A/8zfAXB8C3sgMg9EPh1L/FAQD8gb8d
+8X/kV4oe9S1Fz+f4k/qVkvuFFCFX7NmfJ4H//23vzqOiOtM8jtszPTNUqcGEHVkKcQFqA0EBQcQd
+ZUdBXFDEfUvULN3p1dMdhQJEXABRE+1OujudmMTELMbEaMwmagIoCMi+FYUmk07PnOnMdHeeOe8t
+arlVF8UFbgG/95zvSU7yP5/nvu97bwF/QfxZJQIDwD79AODb+wAA/IH/AODPqmH/zPAn7cVzov8x
+RWiwdfHZ1cAf+AviXygwABRzA4DkDgMA8Af+A4i/eS37nxb9DypCg6W2yhrgD/x7xV94AHCnfare
+BoAtQcAf+IuCP+tGoiPVrZtCOnxCGKE7drv7b3RmZSTwB/694m89AARScWRvA8DP2AAQCPyBv2j4
+G0twpNYTeaL/kUXIVivL+ynwB/53xJ8/AATS7xJ7GwB+xporOAAAf+A/0PizqhMc6ebOGNJV1Yj+
+xxYhW+qrY/uAP/C/K/6sYm4A0ONvGAAKeANAD/5CAwDwB/5i4W9e63GN6H90EbKF2Ed/gD/w7wv+
++7gBwM2Iv/UAsHWyEX/LAQD4A39bwJ9VleBINRvCqOvKZdH/ACMkRrd1/0NlmqeBP/DvM/7stn9x
+hGkAOMEbAFb7crf+hQYA4A/8bQl/85oPPku3O74V/Q8yQgOVrrmbzm1JAP7A/57wZ2f9hgHghPUA
+ME5wAAD+wN9W8a+Kd6Tr8Y5UvVJJHWdOif6HGaH+rv6DM/RW/ETgD/zvGX/DAHCirwOAjg0AwB/4
+2zD+5tU+k0i6GzdF/yON0MOuu/1b+mL3DrznD/zvG39WkcAAsLfXAWBzIPAH/oMC/2uGklypqfiX
+dLv9G9H/aCP0MGr69DM6nRwA/IH/A+FfIDAAFPU6ADxrGACAP/AfJPibVbV8ErWdeom+vvW96H/A
+EbqfdG3f8J/6gT/wfwD8LQeA44YBQGk5ADxrGADUwB/4Dzr8K+MdqDJOX832+aTF2wJokFXz5kl6
+O9EP+AP/h4a/+QBw3DAARJgNADo2ADxrGADmWA8AwB/4DyL8DVXEOVDdr5aTrrJK9D/sCN2pxo8/
+pvczptFr5vADf+D/EPA3DAAG/I8n6AeAfDYAsNv+bMvfgL/VAAD8gf8gxd+8es1W6q5vFf0PPULm
+NV8qo4+2JnLwA3/g3x/4cwNApLsRf9bBCLeeASBz3F8Y+Ab8uQFg62TgD/yHDP6scvbPJHdqOPQL
+utXSLfoffjS8Y7/gd/GZDCP8wB/49xf+7LJfUZSHEf8XEgLpQLgL5aukf2EDgE63UckbALq3BQN/
+4D+k8C+PNVWZ6kONx3LodtvXokOAhlfa+g76/DfbePADf+Dfn/izimd4GfFn7Q91onylVDdCm+lT
+q9sgtxgApgB/4D8k8Wd91VP5Im9qKP41dgRQv6etbaay7CfpjVnOwB/4Dyj+7LJfSbTMiD+rcKoD
+OwKoHdGV6XOpa72/aQD46Rzqfnwq8Af+Qxp/Xsljqf7Qz6m7vl10KNDQquWLS/TpT1fR61FjrOAH
+/sB/IPDnBoCZPvwBIORRylNJL7EB4EzXuklG/LkB4Ikw4A/8hwX+Xxpa6EBfJbrTzcKfkK6mUXQ4
+0OCu9vTr9NGGGHo98hEu4A/8xcKfXfY7PNuXNwAUBI9hA8AZdgRwqmvNRCP+3ACwIxz4A/9hhT/r
+qqFYR7rxbBq1ffA2fd39N9ExQYOjriYdlR/Jp3eS/Y3wA3/gLzb+rNI54434P58QSHuDRlOeUnqK
+7QC83LV6vNkAMJtu7YwA/sB/eOJv1pWFDlS+QkkNz+eSrr5NdGCQbdZcdpk+/9UGOjXbiV6f/gjw
+B/42hT/ryLyJRrSuFmkAABneSURBVPxZ+YGjKF8leXmELnPcYfbdfwP+3ADwZCTwB/7DHn9Tj9GV
+BY9R9a9XUvtH74sODhI/bV0LVRwtoPeXTaE3GPqGgD/wtzH8uQEgxs+IPytPJWU7AIfZa4A57MLf
+7Z/OMg0AT88A/sAf+Jvhf9msL5fJ6WbRL0lbfk10iNDAxX6Z78bJP9D5LfEc+oaAP/C3ZfxZR2MV
+pgEgXk15CgnlKSU5bAdgO8P+1lPTjQMAq2ulD/AH/sDfAn9DZT1VbIyihhcP4ohgiHa767+p7r3T
+9Nmzq+jN2c48+IE/8B8M+OepRvKe/o/M96NcNgCoJNtHdGfKktgA0L09zDQA/GQ2dWVNBP7AH/jf
+AX9jMY/RpZjH6Nozi6j59d/TLXxgaNDXdPEile3eTm/HeNEpC/SBP/AfNPgrJdyNf9PTfyAVz/Ll
+BoBc1ciYEV9nyvy4AWBbiBF/bgBYLwf+wB/49xF/XgudqPLpFGr881HS4dsCg6aWsqt0teDn9F6y
+P4e+IeAP/Acr/qz9Yc5G/I/FB9KhKC9uANgXOEY2gl5J/deuVbJ/6DapjPjfYgPAZjXwB/7A/17x
+j3mMvrCo4omFVP9SEelqm0RHDvFrvVpO5SXZdHZpML0ZZU+noh4B/sB/yODPOhg51og/a3+4K+Uq
+Jf94JTX1X0ewpc2U1erW+hvxZ+m2hQB/4A/8HxD/z1nzTV3NCqPqvJ3U/PZJ0jV2ig7gcKujqo6q
+X36ePvtZJr0b78uhbwj4A/+hhj+rONrHiD+rIOQxNgDUjjAs7UrZKfYtgFtmA0D39nDgD/yB/0PE
+n/WZRVfXRVD13qep+d03qLtZJzqQQ62uhk6qPfVnKvvtNjqbpqa3zMAH/sB/qOPPbvsfnjuRNwDk
+B46mXPYRILMBoJBd+Lv1k1mmAeCpKOAP/IF/P+LP+pTrUfp0nj42EFTlP0lNb5/EQHAf6Zq7qf69
+t+hq3jN0LiOcA9884A/8hxP+7Kz/6EIFbwDQKCSkYa8AGgeATNlGhn33U9N5uwDaDBnwB/7Af4Dw
+Z31iUVnmVLqu2U6Nb71MupstogNrS93W/Q+1Xr5K1S+V0qVfraMP0oPo9Ax7Lkv4gT/wH4745yql
+PPwPx/hzA0CucmSmcQDoypRFswFA90QofwBgrwICf+AP/EXBn3XR0Fx9n6X605dPplDV/p9Tw+sv
+UceVr+i29r9Ex7i/6277hpo/+YSqXyyhy7/dRhfWRNO7c5yM4JsH/IE/8NfHzvvNB4CiWb76HQCV
+JMw4ANzKlLmyAaBrk4o3AHRtUgN/4A/8bQT/jwW60NOlrHAq/3UW1RzRUONbr1Jb2WW61f6t6HD3
+Fff2yhvUdP5DqnvtJaos1dDVnB30+dNL6HxWFJ1N8KW3Z9hbBfyBP/DvHX/WwUgP3gBQOM2NGwD2
+BY4ZM8J8da6UVWjXTOQNAGxHAPgDf+Bv2/gbm/Monbfo00WTqGzLfPry5xlUqdlB1cW/pbo/lFDD
+6ZPUcuEctV26RB3l10hbXU9dDR0cxg8Kuq5JR53X66i17DI1nTtL9W+dpJo/HaOqYwVUvu9nVPbL
+LPp0SyydXzaZ3o9xo3ej7Y29Y5kA/MAf+AP/u+PPKpkzgX8BMMieDQAVIywXdxEww5tuPTOzZwCY
+xf078Af+wH9w4s/6yKoxdG62dR9a9AFrFr+zAr1vaKapMwK9Z8ye3ovW965FwB/4A/+Hhz93ATBe
+bcT/aJyKNAo7ylFICq0HgExZEhsA2Ot/+rcB9GmzJgB/4A/8gT/wB/7AfxDhvzf4Ud7Tf/Gc8ZQj
+tyONUppkNQB8tybgMW2G9z91m9S8AYDdCwD+wB/4A3/gD/yB/+DAn53zH+Cd/6upcJo7GwB+sDr/
+N94DyPCu6OLuAZgGAN3jocAf+AN/4A/8gT/wHyT4s4qN5/9q7iggf/IYypELnP+b7gF4FbK3AfT3
+ANgdgFnU/VQ08Af+wB/4A3/gD/wHCf4a4/m/Hv+jcWpu+1/w/J9/D8CLundM4/A3xH4aGPgDf+AP
+/IE/8Af+to9/wRQHE/7xaiqeM7H383/+PQCvf+o2qvkDwJbJwB/4A3/gD/yBP/C3cfxZh6JlRvyP
+9uX833gPYIV3hXaVrxH/7mdmcr8LAPyBP/AH/sAf+AN/28afvep3JFbJGwBy1aMo+07n/6YBwGsX
+O+/v3hGhx78n9llg4A/8gT/wB/7AH/jbLv57Qxx4+JfMnUTZcjvKVtjtuusAoM2U+bEBoGuj0jQA
+PD2TurYEA3/gD/yBP/AH/sDfRvFn5/yHon14A8C+cDc2APyQrbQfd9cBQL8L4FmhXeVjxJ/rqRnU
+udwL+AN/4A/8gT/wB/42iD/LfPv/SLyaNPrt/0t9wp/bBcjw2s7O/HVPhJsGgKfZMcAk4A/8gT/w
+B/7AH/jbIP4FUxx5+Bf3bP9r5JLtfR4Autf6uHQu9/xBu17BGwD0xwDAH/gDf+AP/IE/8Lcl/Lnt
+/5njjPgfMW3//1+eapRznwcAtjpWeF7ozJCZDQDRprcBgD/wB/7AH/gDf+BvM/hrlFJu+/+I2QCQ
+oxpJe+R2Z+4Jf24AyPDMZOf9usfD9Pj31LVeAfyBP/AH/sAf+AN/G8GftT9iLA//ojkTGf6UHWCX
+ec8DwO2sSaM7V3j9VbvWzzQAPBVN3TunU+cyT+AP/IE/8Af+wB/42wD+OXIJlS5U8AaA/KlOtCfA
+7r+KApxG3fMAwFbncs+X2Xl/985IPf49adcGAH/gD/yBP/AH/sBfdPztqCDMhYd/yQI5w5/tAJy4
+L/zZ0i2XhbEBQLtOwRsAurdHAH/gD/yBP/AH/sBfZPzZLf+SmAAj/qXxaioId2MDwA+5Kunk+x4A
+2OpY5nGBvf/f/WSU2RAwgzpXTwD+wB/4A3/gD/yBv4j454c48PA/vFDJ3vu/v8t/lqtrhUc02+7v
+2qg24q97agZ1PT4V+AN/4A/8gT/wB/4i4c8qnjfJiH9pnJoKIzy47f9shV30Aw8A3C7Aco9L2hXe
+Rvy5npxBnSvHAX/gD/yBP/AH/sBfBPzzJo/h4V8aq6Js5UjaE3APX/6729Ku8ExiZ/7azUFG/Fna
+zcHAH/gDf+AP/IE/8B9g/FmHZvma8I9T0/4omf7yn1Ka9NAGACL6UceysXWdK2VG/A3pdwGAP/AH
+/sAf+AN/4D9Q+LOnf3P8WRr1I7Q7wO4mM/uhDQAjuMuAnpnsSb9rSwhvANDfBQD+wB/4A3/gD/yB
+/0Dgz539z/fj4X9wpi/Dn3XvH/6526Jd0T9uX+rRyZ74TQNAFFdn1iTgD/yBP/AH/sAf+A8A/ntD
+nXn4s3IC7bmn//PR0T9+6APACLNdAO2mICP+XNsj9PcAgD/wB/7AH/gDf+Dfb/hnK6R0eIGCh39h
+lHf/Pf3zh4CxH3aw3wjYGanHf6c+7Xol8Af+wB/4A3/gD/z7CX/2bf/C6V48/EsWKmmPQkq75XYf
+9Sv+bGmXyvw6lrr/o3OtvxF/Q50rvIE/8Af+wB/4A3/g3w/4s0t+pbEm/A/HqSk/1IU9+f9Doxo9
+qd8HgBH6XYBCBn3X42G8AYBdEAT+wB/4A3/gD/yB/8PFn73ex37hzxz/onl+PVv/ksIBwX9Ezy8F
+dqS7t3Wu9LXYBZhO7L8Bf+AP/IE/8Af+wP/h4Z8f4sjDn6UJGkO75ZI2TYTj6AEbANjqXOaeznYB
+tJsmG/FndT0xjbsQCPyBP/AH/sAf+AP/B8c/WzGSSnou/hnw3z/Dh3v6f6gf/bmX1ZE+9sOOZZ6k
+2xGpx78n9oVA4A/8gT/wB/7AH/g/GP6sQ7Mn8PA/zH3ydxS7+PfgP/hzv4tdCGxPd/++c/UkI/6G
+OrL8gD/wB/7AH/gDf+D/APizn/bl4W+6+Pf9gF386211prvnMOjZUz9vCNgxnTqWewF/4A/8gT/w
+B/7A/z7wzw205279m+N/oOeLf78NsNslKv4juC8EBvx7e7pbGfeZ4CfCeUOAdluo/o0A4A/8gT/w
+B/7AH/j3Gf9suZRK5gfw8C+eH0B75Oydf8ll2rXrX8T2n1td6TJZ2xL3b9tX+JjuAuzQ17leBfyB
+P/AH/sAf+AP/PuLPYt/2P8w791eTJtCenpNLvs0OtJOJ7T5vtae7JbOjgM61AUb8jUPAqgnAH/gD
+f+AP/IE/8O8D/nunOvPxj1NTQbg7PRdgR88FSBPF9l5wtS9xK2TIazeH8IcA7rcCPIA/8Af+wB/4
+A3/gfwf8c9SjuVv+5vgfnD2Bw39AP/hzr4u7D5DmWtaePpb7HoD5EKDdNlX/VgDwB/7AH/gDf+AP
+/K3xV47kzvnN8Wfv/+9WjOTO/UuDg/9NbOfvuLrSXWVtaW7fdmSMMxsAIqlreyR1bZnCHQMAf+AP
+/IE/8Af+wJ9/6a9onr/V1r8m+DHbPPfvbXUucU9n0Hdm+Zvw70m7KZjaUl2BP/AH/sAf+AN/4M8l
+oUNzJlrhnx/matvn/r2t9jTXXezMX7tWbsLf0MYg4A/8gT/wB/7AH/izG/+zfK0v/UV4cPjbxPv+
+97Pa01wPsfN+7XqVCf+eOjeogD/wB/7AH/gD/2GN/4FoHyv890f79Dz525WI7fh9L/ahgrZUlzfZ
+037nxiCzASCCtE9EUMcaOfAH/sAf+AN/4D8s8S+c7mWF/4FZvnr8/SWnbeZjP/e7KFNm15rqco4b
+AjYFG/E31LHaD/gDf+AP/IE/8B9W+BdMG2uF/8HZE3vwtzt/PFpmJ7bfD2Xdzpo0ui3N5XrbElfq
+3DyFNwCwOtfKgT/wB/7AH/gD/2GBf2GUtxX+h+b50272md8AyWVNhONosd1+qKst3dO9LdW5oT3N
+jbRbQ/kDAGuDGvgDf+AP/IE/8B/S+B+w/MRvnJqK2Df+lSPZ03/jnqmjHcT2ul9W2xJP37bFLl+3
+LXEn7dapJvx76tgQBPyBP/AH/sAf+A89/OUS7ot+Vk/+8/1pj2oU7faXdGYr7ceJ7XS/rvZU16mt
+i53/ynYCOjeHmAaAx/V1bAqh1lQ34A/8gT/wB/7Af0jgn60cKfiRn0Nz/Wg3e/L3t/trTsAoudg+
+D8hqT/UY37rYuV7/dsBkI/7GIWDLVGpJcwf+wB/4A3/gD/wHNf4a1Wgqjgmwvu0/ewL7vC/b9m/I
+Vdj7iu3ygC5dhotz62KXMrbl37lebTUEdG4No5Z0T+AP/IE/8Af+wH9Q4p8baM99y9/6Pf9xhlf9
+ruwJGuUktseiLF2Gy8iWRS4fsSf99jVy/i4Aa1s4tWT4An/gD/yBP/AH/oMK/72hLlSyUGmF/74o
+b/0X/vztLpQGu0vFdljURdvG/0fLYpc/sSGgbdUkE/7GplHrWhU1LXIG/sAf+AN/4A/8bRr/bIWU
+Dgrc9Gc/8Zsf7tbzhT/JKwcWjP8Psf21iUVEP2pZ5HKEDQGtGeM59A34t2/T17Z5CjUv8QD+wB/4
+A3/gD/xtEv/coDFUEiMXwF9NeVOcDNv++5h5Yrtrc6tlscsv2Hl/y1Ivat861Yi/qXBqXjkR+AN/
+4A/8gT/wtyn894W7U2msygr/4hg55QSNMeC/XWxnbXq1proubl7k/E3zYhdqXafmDQBtPbWuD6Km
+xa7AH/gDf+AP/IG/qPjnsFf85kykUsunfnbTf6Yv7VZI6Tm55D/3+EuTxPZ1UCxtqrtXU4pzGdvu
+b8kYT+1bw4z4G9sSSk3LfYE/8Af+wB/4A39R8C8Ic6XDCxRW+LPLf/mhLobz/qvPKSSeYrs6qBal
+Bvx70yKXg9ylv7Sx1LYphDcAtBraGEyNSzyBP/AH/sAf+AP/AcGfnfUXz/Pn4LfEv3i+P+WoH2H4
+/7BbLskpDQ7+N7E9HbSrKcVpcWOK8zdsu78lS87H39DWcGrKklP9IhfgD/yBP/AH/sC/X/DPVkrp
+wAwfI/yW+LMf+dnNnvrlkv/MVoycJ7afQ2I1prp7NaY4l3GX/pbKqHVLGG8AaDG0OZQaMyYAf+AP
+/IE/8Af+DxX/gnA343a/Jf5syz8vxFGPP7b8H/5iRwKNyS7ZDclOPzQscqXmLDn35N9iPgD01Lwx
+hOrTvIA/8Af+wB/4A/8Hwj8v+FEqjvHnwV9q9m7//igZ7VGwn/HFln+/r9ZU14CGZOdz3KW/NA9q
+2RBsPQRs1de0NpDql3gDf+AP/IE/8Af+94R/fogDFc2eQKXxakH8D82ZRJqgMdxT/+4Auwt7lKP9
+xPZx2KzGZOeU+hTnVrbd37jMh1o2TeXhb6iZDQIbQqh+2TjgD/yBP/AH/sD/jvgXhLlQyXw/OsLg
+F8Cf/bAP+6gPB79c0pYdIEkV28NhubTr3aUNKc6/qU92/p6d+Teu9KPmzWE8/M1r3DiVbmZMpNpk
+J+AP/IE/8Af+wF+fQkL7prnT4QVyDn4h/A8vVFLBtLGGJ/7vdwdInxv23/K3hVW/xNm3Ltn5HHfe
+v8iNmrKUVvg3GQunpk2hVL/Sn2pSXIE/8Af+wB/4D1P8c9Wj6ECUF5XGKo3wC+F/IHoc7VGO5PDf
+I7d7L1tpP05s97AsVv0i5/k3k5wusq3+m4vHUsNqBTVvCefjv0VfI2tzGNWvUVPdsnFUk+wM/IE/
+8Af+wH+I469RSmlfmAsVz55AR+JUPPh5+MequFf+NOpH9PAH2H2QrbCLFts5rLusumSnyLokp9Pc
+mX+KK9Wv8qfGzaF8/C1q2BxGN9eoqHapD91IdAL+wB/4A3/gP1TwV0poX6gzFc0ez6F/NF7NJYQ/
+e9WvMNKTspUjua/9PSeXnNYopCFiu4Z1j6sm1UVZm+z8am2y4z/Zxb+bKyZQw4Yp1vibtzmcGjaF
+Ut1qJdUskQF/4A/8gT/wH6T4M/SLZ/vy0O8N/5KYAO5d/z1yCYP/n3vkkldzlCOVYjuG9YCrNtV9
+Um2i09GaRMf/Zef8dUt9qGFdkDD+m8Op3qKbawKpJsOPbqR5U1WiE/AH/sAf+AN/W8NfKaWCKY50
+MMqLSuZOpGPxgXTMAn0h/IvnTqL8qU76X/WT2/3fngC7YxrV6Eliu4X1kFd9yliPmkSnQzWJTn/j
+LvyluFLdiolUvz64V/ythoFNYVS3NphqMgKoOk1G15NcgT/wB/7AH/gPMP75gaOpMMyFimbIqDTG
+n4Ndj37gXfFnr/kVRowljXqU4Yd9/rZbLinSqCQeYjuF1c+Ldu36l7okl9k1iU4v3Eh0/I6d99ek
+uFPtikl0c33InYeATWwI4Fe7IZRq1k6mmkwl3cjwp+ql4+l6qhddS3KjSjYIAH/gD/yBP/C/N/xV
+UiqYbE+FoU50MMKdimZ4U8ns8VQ634+OxiotsLfMGv7DMf5UGOlBuYGPGD7281223O54tnLkHGaC
+2C5hibCaM2V2NYkuy6oTnd6pSnD8Ozvrv7FoLNVm+NHNDVPuin+dQLWbwqh2I78b66fQjbXBdCMr
+kKpXq6h6lYKuZwTQ9eV+dG3pBGOVAlUYSu+9cl7jqXzJePpKoC8tSxtPVwW6YtFlViq/MoEucfnS
+pcWmvhDoc0OL9H3Wl1J86VOBPrFqHF1Mtu5jiy6wkvidF+gjQ4mmzgn0oTEfYx9YdNayBB96v4+d
+ibfuPYHejZfRu3Gm3hHobUOxpk4L9JZ5C/W9KdApXt70xgLrXhfotZi+dZI1n9+rFr1i3jx9fxbo
+ZfPm6vuTQH+0bI43/cGilwR6cY4XvTib3+8F+l0fO2Folr7jAr3Ay5NemOlJzwt0zLJoTzoq0BGL
+Slkz+B0WqITLg0qiTBULVMT+X7Q3HZ41jkrnjKfSuRPoSIwfHV0QQMdiFfRCQiA9b9kdwRfG/3BM
+AB2Y7kl5QfYG9P83Wy45la2UpB6PltmJ7Q+WDa26pe6ONxKdtlQlOn1uuOhXneJGN9J9qHalnGrX
+Bt8X/jUC3WBtuHvVFlUJdN2y9WF0TaBKy9aFUUUfKmet5feVQF9yhdKXa0xdFeiKoazeuyxQmUCX
+rJpKX6y27nOhMvl9JtCnhlaZ+kSgi8am0MWV+j6+WxlT6IJA5wX6SKBzAn2YEUIfrjD1wZ1abuqs
+QO+bt0zfGYHe4xVM7y7tW++kW/e2QKcFesuiN81b0nunzEvT94ZAr1uWGkyvWXRSsMl0cjG/VwV6
+hbWI358FetlQir4/CfRHXkG99gfLkoPoJYFetOj3rCR+v+u1QPpdoqkTAh03lKDvBYHuB389+H50
+cIaMu/yXqx5teN//h2yF5ONspXR9ttL+UbGdwRoEqz7V1akqyXlRVYLTvqoExyvX4h3/zl32S3Sm
+6lRvql7hRzVZgVS3MRT4A3/gD/yB/wDjfzROxV32Y0/47PJfrkra81U/u7/nKCRXcpSSfRqVZPGB
+oFFOYnuCNcgX++zw9STH6KoEp19UJjiduRbv+J3xwl+iC11b5EHX02RUtWwCVWcE0I3VKm7LH/gD
+f+AP/IH/feDPLuzFBFDJnAlUFO1DByM9uEt/BcGPcl/wM7zql6OQfqdR2J3RyO1+qZGPmonP82L1
++yKiH9UkucquxTstuJbguLMyzvFIZZzjJxVxjretLvzFO1JFgjNVJLlSRZI7VaZ4UuVib6pMlVHl
+knE488eZP878ceY/5M/8uaabOhjhRgfCXWh/qBMVTnWgguAxtDfoEcoPHEV5KqnAq37S23kKySca
+hfRonnLkzlyldGGB0n4c+1sstgdYWMZVF+/uWBHnFHktznFdRZzjbyriHQ6Uxzuc+CrW4bXyWIez
+5bEOl8pjHaq/jHNo+yrW4S+47Y/b/rjtj9v+w+62v0r6l3ylpC1fKa3OU0kv5SqlZ/NU0tfyVNIT
++UrpgTyl9Dd5Sum6fPXoyPzg0Y5i/10fiuv/AZgxeNeH5MX3AAAAAElFTkSuQmCC
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
   base64 -d > "$APP_DIR/core-frontend/public/logo-maskable-512.png" << '__COREGSM_EOF__'
-iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7GkOtAAAAAXNSR0IArs4c6QAAUvxJREFUeNq0
-k9cBAjEMxcK+TMDUbCBa/njPovr6OZH74XQ8ry3sB+tJ8q99ZSE8tlA2MCmdm2hhCf2j0QjbhC6x
-4P8yqBmkJ8AVWqSezF6AQgvWNQs0Sl/OrJZqeTcJnpmWK0E3jqACcNpCVpLLqLEEIGY7K98cc3wQ
-vcW8Zf855tLfkgV4c8Yv7NSxDQMgEENRyWL/mXHNADR+PzrCUSTde28Z1J/+9Kc//enfQn/605/+
-9B/Uv4X+9Kc//ek/qH8L/elPf/rTf1D/bqE//elPf/oP6t8J/elPf/rTf1D/FvrTn/70p/+g/v0O
-/elPf/rTf1D/FvrTn/70p/+g/i30pz/96U//Qf1b6E9/+tOf/oP6t9Cf/vSnP/0H9W+hP/0H9ac/
-/enfX8ug/vSnP/3pT/+eGdSf/vSnP/3p3zKoP/3pT3/6079lUH/605/+9Kd/y6D+9Kc//elP/5ZB
-/elPf/rTn/4tg/rTn/70pz/9Wwb1pz/96U9/+vffM6g//elPf/rTv0cG9ac//elPf/q3DOpPf/rT
-n/70bxnUn/70pz/96d9Cf/rTn/70H9S/S+hPf/rTn/6D+rfQn/70pz/9B/VvoT/96U9/+g/q30J/
-+tOf/vQf1L9b6E9/+tOf/oP6d0J/+tOf/vQf1L+F/vSnP/3pP6h/C/3pT3/6039Q/15Df/rTn/70
-H9S/hf70pz/96T+ofwv96U9/+tN/UP8W+tOf/vSn/6D+XUJ/+tOf/vQf1L8T+tOf/vSn/6D+ndCf
-/vSnP/0H9W+hP/3pT3/6D+rfQn/605/+9B/Uv4X+9Kc//ek/qH8L/elPf/rTf1D/FvrTn/70p/+g
-/i30pz/96U//Qf37HPrTn/70p/+g/v2E/vSnP/3pP6h/C/3pT3/6039Q/xb605/+9Kf/oP4t9Kc/
-/elP/0H9W+hPf/rTn/6D+rfQn/70pz/9B/XvQ+hPf/rTn/6D+rdD/5/6X/btAlmOHAYDsGQcDlxy
-c4HdK4dxeFrSv1OdxUmnPBSWC9zoxGX5s9rvvZxTrinlGDkwE/eFCGBmgPjzQ42L+Ec7ToZ73K5v
-bAdths9aHS5qB5dNcwxdbPUY7WcvbwfnoNKImQvbaRt/c8wABAbjnwUdRIAZ0IkeYPuvo7/rT4Tk
-+n8h/Zk55VhyrKOcUvjYGjP19hNHioFjpBCJ/loJzpvJl+nfCrFGlF6vf3vo2t7eqH97AWj+w5f3
-+Db9++qsNPxq/ekK/Ru3BmKvtX4CZCAYVKFCIjCDaE0KM1BfTMV0Z3YwCMFc/zvr39f8x5Pnrv8d
-9S8lzeejEAIzE1EIVEc8GjMzMbdn4AXmX5/7D5evn/s3NnS+p9yf7qn/ufPhev3p6+f+RA0/LogZ
-gGDYbGyzVhH0V830WD6YHu6jv+vfF/79yfMb9Xf9Q+TJqI4muXefSuWcuVYebsn1/xr6NyRGe0/+
-6+rfV67/YA3Qfm+7re42BsBgphvVLUxd/+v1/2cBcP2v1n8yq7NpJSLm43GoI6Zz5i6oO6ATEoGI
-9WHcDi34vv/Puu/fVz/3vv+n15koBM6FUw45cynMYbidk5Fbr/XDe+kPSbqlysr1v07/fgH47bnr
-f6n+tabJpOSSYqTRJNTKxMM9Uuut7yAdqaAxk/2nvj+//q5/+/2YOGcuNdRRiJEHRwmg7UZXS1WB
-oVNZmu5d/zP1P1kAXP+z9GeiOs6LxZiYSuH5Igz2w4x2W91uAdx/Jrv+d9/56a9/L/q7/oPfCtNZ
-mExjiDwYM2/fdPudAiSyVF0T4Pqf+X86LgDPmvq7/ky0eDguo8KEo/ul8KeNHXY4oi8dbp/Jnvv7
-b3y6/oOjlAvPZmk0Dp/GzG5r7952AFT30r37/3i7/sM3TheAk5Zcf2aazUfjSY3xeBBSOn2567Be
-QTu0Z+DPn/tfqbbn/q7/pX8vlyIvHqZSw8nN7oDjB4EIVDcqHwhw/emzNzC8ALj+Hy/N5+PJtDDT
-4lGM4fSp5QfbH0D4IjMZnvvDc3/XvyE0M0oNjx5n5v81IYJXLzszU9movB9s3PUf/gKA6w+qNT14
-NA2B5ouQMv+3gyJYLSEC+hp5nOvvub/n/u2YSZkfPEilBPpP2e/t+DVgik7emv7J3nkoN48rS3hm
-AIKURCpa2vR+977AeeRNztkWE3BUnipYm1d/sA6o7gokW+GP/tSaGRDb37056P8nHwCgPxOtNzNm
-Kqfict7/A3YtPdz3IcRXgf7I/senP+gffWZarZ3LeN99efG3ty2F0DbngQLo/3743QcA6D8ZF2WV
-Zzrhw+oFLSw+PXrv91/1P1T5Af1Bf9A/SoQXS5vnHP0Q6Pa23b76vnt6qwgxgf773wBA/7fgP2Wm
-2UKs5RBxEej2uo9/0JSzP+ivXAH9h0z/6ArT+ptchKLaNlxeNIFCu91BL4D+pB8AoP94lJXVKC90
-tJ8i/R8ffFPrFbL/R9AfXV/Q/8v+nylGslxm+/8xbm70q8Cd719Omv7xA+CU6c9M89nY5XY6M5l7
-f7RtwsNdTypkf3R908n+yP5/9JerrCgkvr7e+uurxvumb64Dnyj9Vfyf///lZOkvwquz0hqeLw0z
-xRvV3t/2etuGRLM/sj+yP7L/72Qtn20cM6m8p8vzuuv6rr0IwZ8i/eMHwGnS3zmzWEwyx9OZ7K/q
-erjtSZV49sdqL2R/ZH9V9FdnWV5ItK8vm+3Wd+1VCM2p0V89OU36j8duR/+ykn36P9z5D6Z/SJT+
-4Xj0D4fRPwTQH/SPfri+aq4um+gvz9x8kdlsLTI+NfqrJydI/2lVVFUxW0hesDr+bdSnbfwHZ3/6
-yvTHzE8U6A/666Gp/a8/174Pej2emPUmM3Zus9mJ0V9LQP/3y0nRf7EYO2eXZ4b5fWXv3a2nEFD5
-GXbdH/QH/ff99cZlTkgNH375edv3je+uToT+epTToT8TLZaTPP8N/bevkf6nUvkB/UF/0H+ny4vm
-+bFTi4W+/T43xhm7Ohn6x28Ap0H/1bqyhnf0j096evLb14DsPxD6o+sL+h/+PpPSzOY2BFL98tPW
-+75rzwdPf5WcSOVnvphYw4uVic79vdIf2X9o2f9o9A+g/wETn0env1rPT93VRROvd98DRIyxZ4On
-v0pOou4/n+S52a/8PNz7tvl39EfXl45Hfzo0+x+18qMC/Q//lzsW/eOO83E0iJm/+6EwJjN2NWz6
-66kMf+ZnOnK52c/+d7d90yD7n+7EJ7I/sn+kfxwNujyv40Ob73JmZ+xs2PQnCjJs+o/G2WiU7Wf/
-+zvfdYTsj+yP7I/sv6+2DdeXjdrCu+8BOfNYZDxg+hORDJj+WWam1Wi2kH36ty2yP7I/ur7D7/oe
-RH9VXfdXl03cC/Zs48TOmd1Q6b+TDJX+zLxcTt528eU48/On9Ef2x8Qn6A/6q11v/f1dq09zTuYL
-a7IlkQyP/ioZKP1pva4yx3nBcd4fE5+g/994oD/ory94fupennp1xxPJCzH2LISh0V8lw6O/jv0Y
-Q9OZvO/i+4TVXqA/6I+u7z/QXw93d23bej1frZyxxtrlwOivkuHRfzx2mTPzpYn3+Tl8rS8qP+j6
-DoL+6PoeTn/V5XntvRq0+SZjcSzjIdFfJcPb2bGsiuns/f7+dzc9sv9x6I+JT2T/NOmv/vmvtZ6L
-8GrtjJkG4sHQXyUD29V9vanynOPeXg/33vfI/pj4xMQnsv8B9Fff9+HyslaryKUYiXGbwdBfJUOi
-/2RSML/v69u2oa39QfTHxCeyP7I/sn/0m9rXtdfzxTLjQCKTwdCfQpDB0J+JyjKfLSTu7Hjg7i6o
-+yP7I/sj+//ev7pswk5ETLTZ5GzKwdCfiGQY9KdAZ5upc2wt66P32NkRdX90fTHx+Rn0j/7FRa1G
-lnFRiLGbYdB/JxkG/fM8E+ZyKvpoW4fP3NUdXV9MfIL+oL/6bRO2W6/Xy5UjZhY3APoHIhkA/Xea
-LcY7+hOrFx7ue1R+sLMj6A/6fz791bi+qtVi5vnSipkPgP47yQDoP61GRsjlrH+8xwc/qOyP7I+u
-L7q+R6W/Hm6uG/01x2MrvFOZNP1Vkjr9iWk0ceVU3rydqKkDsj+6vuj6ouv7Bem/0+tr3/tYCMrE
-FEScLv1VkjT9Nf4zk81Y/3i31z2yP7q+yP7I/l+U/noWzn/d6nleyJsm6dJfJenSX1WM3XRh9I/X
-NiEEZH+s9kL2R/b/8vQnIt9Tve3VX3+Ts4yJOFH6qyFJ0382GxlDRtSip0eP7I/VXuj6ouv7xekf
-jZubRk1r2VgSO02U/mpIuvRnYle4shK97FryHtkfMz9fnv6gP+gffd+HpvHqL1eOKEuX/jtJovTX
-4g9zsDbu895jtRdmfkB/0P/r0V8PVxe1+lkmzEwySpH+KkmR/qqqyqtpjP8hBFR+sNoL9Af9vyL9
-VT6EpvFqLFZOpEyR/ipJlP7OWWJyLm73GJKu/ID+RAnQH/QH/dW/u271ajQSZmJ2ydFfJcnRXzUp
-80h/3fML2T8B+ic+8YmJT9BfD23r4zfWvDAk4+Tor4YkR3/1s8zE+s/Dg0f2x8QnJj4x8fkB9I++
-LgzeaXmWMVsiTo7+O9kE6U+TSSHm/cVNE75e9kflZ7B1/3AA/ZH9Qf/f+fW2j74xHPpRCM8J0V8l
-ydE/UJiU+Wj8vusLBWR/ZH9kf2T/j6O/vsW27tWoqoxlnBz9AwVJjv4iQkR5zvqU58eAuj9We6Hr
-i67vR9Jf/fvbVo3xRN4ekrToT0SSFv2JaDxyzERMqr4LyP6o/Hwk/UF/0F/9tvF6yTsxMRdp0X8n
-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
-T32478AhQeBcmqaJ3ffKZ/09M/tboU5Af0edOfvzmZ/d9s72wqPcuFPO6jr357qE9efZHwFp6A8A
-kpT+2Jn6s/5Sikuv7sb6e+ZxEaGE9Wf9gZD+Kp2C/vykhzR8sqPPJ+57rJ8QwHknXRfxGCasP1/3
-RxL6qyQN/bFT9edPdhwwKDj1kb6sv/c+YDI/cf1ZfySiv0qS0B86UX/e9T3smPyrbuiuacy/5+pf
-GuqI/qy/Y52E/oigs/48+2+/eMXE7oP4tI9Xi8dN1t87+qsk6893e9lbvrdM7sX6e7klixpZf+/o
-r9JZf579Vf6AuHt6n0BQAufhFi9sTFx/1h8ASegPgDoJ/RFSqD+f+enS1XfTPb0E4+/tqrZGE9af
-9UcABKShPwDorL/HZ/+CIu3myb2YP+7FpyoS1p/1B0L6qyTr72X9h40K3XFfH7aPi8Xw9/kNrH+S
-9EcS+qskEf2R9U+W/vZ3fQcELhnfDQA47uYJy1n/ZM3+SER/lU5Cf2D9kz3777Jn9nkXdwEAjlu5
-vHnTxgjrn5TZH63vKOivkqy/B098jhiTZevPcdMnre6o/qw/ONbJ6K/SCelvvUtQf579x+yWff6l
-lv7Acc8+Xt7UaCSgP8/+VPVXSSL6q5KgP8/+w0aGbP05bkNF5OtPq1n/ZM/+SEJ/lU5Gf0xUf579
-+5UGxm2368txt11Xxvp7cva3Qp3194j+Pfv4J9zUg8mz4558aH0kYrL+ydcfaegPCJKQ/thR/Vn/
-UJaceHtPJs+OK1/X8t1XNanQn/VHoKE/Akgys39H1Wb9gyE5+cG+TJ4dhwi3XlvG+idNf8cPkdBf
-JYnojx2b/fn5/kLA7VN7CwF2HHfHDSsMA1n/JO/6IiAp/VU6Cf07rDY/3/+2e3uHsqX9luO+/bJm
-9Ypm1j/Zs79DiIzXX6WT0B/brzaf+FSNvbRrYZFuv+W42pr4Uw+vZ/3bq7wr9VfpxPQXO6o2z/5H
-Hl+w025ZwHHbdfPVy1n/1M/+SEJ/laSkv11bavPn+pYODh59YgFw3HY9MHVNfV2c9U/l7I+E9AdA
-nYL+VriD+vPsLwRcObE7cNx2zfulXr1Y/9TM/k43COgPAJKI/rDjarP+d9zPx364/33c/4P3rmH9
-O0d/JKK/Smf9SevvXDvt7OL8At1+y3GIcPnYPxBZ/9Sf+bHXKeiv0ino38ZfC8/+dt16+PY9KBc4
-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
-Ht3ezLebwjkX6kSrEAL4Y/oz/ZuT6AbA9D/kx6IRAFUAKYAUArpdmaQCAH4TpMbYLDN5bsvClqVh
-+nPNz5/qTH+lhNYyjtXuTUrhfnOvPeuWq+xptqkqgygjFUmp/xBZTP9fA4FuAIfTn+m/bwAQAyYv
-k5Sg19dJRxwy8+OcK3KTF7YsbVlYY5yzjunP9D8p+iOCQNRa6lBoLcJIIUAA7g+xSPt3PkxX/2ff
-LpAliUEwjv8/SI/f/zB7rOcanvs0lcn6bsZd4ZeCop+msZeL1aKsJAGH6j/0f60AWvQf+ief2mRL
-bAUmWK999XiQ9mvOfkRo1Z+D9CfXn1b9yXChDyNa9KdB/30P7dafOf3p159Mf3L9c2K69SdTnh79
-E2jyPyLSdIioZ2dXZyeXp6dXEdVkU1kuptXrpppD/z7943UBGPr36/9pp6fukEAB5tpubLubTMj0
-3+sPxN+kPxD/rf5A/Bb9a41a68nJ5fHxxfX1DQAYtl7u3D1P86F/u/6vFcDQv1v/5DMpcKmghSi8
-lL3m8iI33OWuUkxChgxQ42wPQLM7rzf2dn7oUH7mx9trWsRs6vbr3zXzA8CPnAXq0D9m/jhI/5kf
-1vnJEJr52JEEwN7/L2qNh5MaD13Qm9ubm9vb23p7Xe8v1FqBADd3L5MXU3lt8gz9f6D+rwvA0P8H
-6z8TFkIOBU1IxONBEQD6XyY+x8TnmPh8jnpVYejlqpVSzErxki54Q/8fo//rAvBt6P9L9OfAyEjC
-MtI3a4+MpPuaxeXMHUliZXGZZDP5904MiPzVZhjPAzH7OkntlId1tNiTsQaRZ0D+DfLeTf7LteY4
-dKf50P9n6g8YcNdOHVgAEMRQECX9Fx2/jnmD3UsOLDz605/+Mf3pT/8tjv70pz/9e/rTf4vr6U9/
-+tOf/vRfR3/605/+9O/pv47+9Kc//enf038d/elPf/rTv6f/Ovr39Kc//elP/3U9/elPf/rTn/7b
-XU9/+tOf/vSn/7bX05/+9Kc//em/63r605/+9Kc//XdcT3/605/+9Kf/up7+9Kc//elP/3U9/elP
-f/rTn/7revrTn/70pz/91/X0pz/96U9/+q/r6U9/+tOf/vRf19Of/vSnP/3pv/319Kc//elPf/pv
-fz396U9/+tOf/ut6+tOf/vSnP/13X09/+tOf/vSn/47r6U9/+tOf/vTfcT396U9/+tOf/ut6+tOf
-/vSnP/3X0Z/+9Kc//Xv6r6M//elPf/r39N909Kc//elP/57+m47+9Kc//enf038d/elPf/rTv6f/
-OvrTn/70p39P/3X0pz/96U//nv7r6E9/+tOf/j3919Gf/vSnP/17+q+jP/3pT3/69/Tfc47+9Kc/
-/enf03/vOfrTn/70p39P/3X0pz/96U//nv7r6E9/+tOf/j3919Gf/vSnP/17+q+jP/3pT3/69/Rf
-R3/605/+9O/pv47+9Kc//enf038d/elPf/rTv6f//h396U9/+tO/p//+HP3pT3/607+n/zr605/+
-9Kd/T/919Kc//elP/57+6+hPf/rTn/49/Tcd/elPf/r39Kf/5uvpT3/605/+9F/X05/+9Kc//em/
-r+vpT3/605/+9N99Pf3pT3/605/+63r605/+9Kc//dcD8RPx4xLccJcAAAAASUVORK5CYII=
+iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAACXBIWXMAAAsSAAALEgHS3X78AAAA
+BHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAACAASURBVHic7N13eBTl3v9x/jzHc55jV0QRUFB6
+7zUJofcaWugQepEmqPReQ++IIIoVFRQVQYogvfcWSN3dBEKAUBLw+1z3PTuzM7OzIW13du/5/PG5
+/F0+/iCZc13zeu/s7GweWtaWlC1la6PZP+otYWvteYvZWhnuKdsitpbGW6heC/dFSnvC19x9C9Rr
+5r75rqXPb6rdPKM1cW2u0RpTmrw5Rmvk2myjNZQ2qyE99rgG9HhmRqtPj2dIe2S4evRo+jM2LVSz
+h+pNZavreVPYQgz3gG0yW7DnTZIX5L6JQZSqrI77JqhX233jXbs/vpb7PtGvpmsfG60G3ZP3kdGq
+uzbOaNX47rKN9bSqdPfDjFaF7o6RlmK4ypQyOqNVopRR2t1RbyRbRc8bwVbBbcnyPmAr73nD2coZ
+b1g5uq2srPuGqlfGfUOk3eIr7b7B6pXSbpD7kgaVdG2g0Uq4NsBoxfkS2fobrZi0fhmtKCVGFCWH
+x71Pjr4Z7T1y9HHNbrTeRTyvF1tht9nk9WR71/N6sL1juAS27vIKua+begXd11VaPF8B94Wr97b7
+umgX1yW/a52N9pZrnYz2JsXK62i0fK518LQ3KDbsDYrxuLwU0z6jvU4x7VyLdttrFN1WuzzAH/gD
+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
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/public"
   cat > "$APP_DIR/core-frontend/public/logo.svg" << '__COREGSM_EOF__'
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1320 1320">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgb(139,126,240)"/><stop offset="0.5" stop-color="rgb(88,77,206)"/><stop offset="1" stop-color="rgb(36,28,108)"/></linearGradient></defs>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="rgb(255,150,84)"/><stop offset="0.5" stop-color="rgb(226,84,22)"/><stop offset="1" stop-color="rgb(120,36,6)"/></linearGradient></defs>
   <rect width="1320" height="1320" rx="252" fill="url(#bg)"/>
   <rect x="9" y="9" width="1302" height="1302" rx="243" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="10"/>
   <g>
@@ -124510,16 +124485,13 @@ add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/App.tsx" << '__COREGSM_EOF__'
-import { applyDefaultLook, useAppearance } from './appearance';
 import MapBackground from './components/MapBackground';
 import { onPageTitleDetail, tabTitle } from './pageTitle';
 import { NewsUnreadDot } from './components/news/newsSeen';
 import { UpdateBadge, shownUpdate, useUpdatePolling, useUpdateState } from './components/UpdateBadge';
-import { paintGameTheme } from './gameThemes';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, clearCache, getToken, setToken, type Access, type Me } from './api';
 import { AuthContext } from './auth';
-import { onAccentChange, paintBrand, useAutoAccent } from './accent';
 import NotificationBell from './components/NotificationBell';
 import AttentionBell from './components/AttentionBell';
 import RulesBanner from './components/RulesBanner';
@@ -124605,40 +124577,11 @@ const ADMIN_TITLES: Record<string, string> = {
 const DEFAULT_ACCESS: Access = { publicPanel: true, registration: true, registrationMode: 'open', rules: '', discordLogin: false, brand: { name: 'CoreGSM', color: '#4f46e5', hasLogo: false, logoV: 0 } };
 
 /**
- * Brand colour, name and tab colour; recomputed when the theme flips.
- * Safeguards: white text on filled buttons keeps >= 4.5:1 (the fill is darkened, hue kept); brand-coloured text (--link)
- * keeps >= 4.5:1 on the card and soft surfaces of the current theme (darkened in light, lightened in dark).
- */
-/**
- * `known`: the answer of the panel about itself has arrived. Until then `b` is only a placeholder with no theme and no look, and applying it
- * would turn a page that the inline script of index.html has just painted in the Ember look back to the classic one (and write that
- * into the remembered defaults) until the answer came: a second of the old design on every reload.
+ * The theme of the community for visitors who have not picked one. `known`: the answer of the panel about itself has arrived;
+ * until then `b` is only a placeholder.
  */
 function useBrand(b: Access['brand'], known: boolean) {
-  // the community's default theme, for visitors who have not picked one
   useEffect(() => { if (known) applyDefaultTheme(b.theme ?? 'dark'); }, [b.theme, known]);
-  // the community's default look, for visitors who have not chosen one in their profile
-  useEffect(() => { if (known) { applyDefaultLook(b.look ?? 'classic'); document.documentElement.removeAttribute('data-look-pending'); } }, [b.look, known]);
-  // a game theme also tints the page glow and lays the game's picture across the top
-  useEffect(() => { if (known) paintGameTheme(b.preset); }, [b.preset, known]);
-  useEffect(() => {
-    if (!known) return undefined;
-    const root = document.documentElement;
-    // paintBrand (accent.ts) applies the community colour, or the game accent chosen in «Внешний вид»
-    const apply = () => paintBrand(b.color, b.color2);
-    apply();
-    const mo = new MutationObserver(apply);
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    const off = onAccentChange(apply);
-    // "as in the system" theme: follow the OS switching while the page is open
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener?.('change', apply);
-    return () => {
-      mo.disconnect();
-      off();
-      mq.removeEventListener?.('change', apply);
-    };
-  }, [b.color, b.color2, known]);
 }
 
 interface Boot { ready: boolean; offline: boolean; needsSetup: boolean; me: Me | null; access: Access }
@@ -124651,7 +124594,6 @@ const IconSearch = () => (
 );
 
 export default function App() {
-  const [{ ember }] = useAppearance();
   const { page: rawPage, sub } = useRoute();
   // the bottom bar of a phone returns to the place you left in a section
   const here = sub ? `/${rawPage}/${sub}` : `/${rawPage}`;
@@ -124804,7 +124746,6 @@ export default function App() {
   }, [load]);
 
   useBrand(access.brand, boot.ready && !boot.offline);
-  useAutoAccent(boot.ready && !boot.offline && !boot.needsSetup, { page: rawPage, sub });
 
   // Ctrl/Cmd+K: the command palette (not over another dialog, not on the sign-in screens)
   useEffect(() => {
@@ -124968,7 +124909,7 @@ export default function App() {
       <MapBackground />
       <Tooltips />
       <div className={`app-wrap mx-auto min-h-full ${page === 'admin' ? 'max-w-[100rem]' : 'max-w-6xl'} px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-6 sm:pt-4 md:pb-16`}>
-        {ember && <TopLine />}
+        <TopLine />
         <header className="hdr glass sticky top-2 z-30 mb-5 flex items-center gap-x-2 rounded-ui-xl py-2 pl-3 pr-2 sm:top-3 md:mb-7 md:gap-x-3 md:pl-4">
           <a href="/servers" aria-label={access.brand.name} className="flex min-w-0 items-center gap-2.5 text-xl font-black tracking-tight max-md:flex-1 sm:text-[22px] md:max-w-60 md:shrink-0">
             <Logo size={34} alt="" />
@@ -125041,7 +124982,7 @@ export default function App() {
           {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} isStaff={isStaff} isAdmin={!!isAdmin} />}
         </Suspense>
 
-        <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} compact={page === 'admin' || ember} links={page !== 'admin'} />
+        <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} links={page !== 'admin'} />
 
         <nav
           className={`nav-bottom glass fixed inset-x-3 z-40 mx-auto max-w-md rounded-ui-xl md:hidden ${navHidden ? 'is-hidden' : ''}`}
@@ -125118,141 +125059,6 @@ export class RootBoundary extends Component<{ children: ReactNode }, { error: Er
       </div>
     );
   }
-}
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/src"
-  cat > "$APP_DIR/core-frontend/src/accent.ts" << '__COREGSM_EOF__'
-import { useEffect, useState } from 'react';
-import { api, type Server } from './api';
-import { WHITE, brandVars, parseTriplet, triplet, type RGB } from './colors';
-import { gameColor, findGame } from './games';
-
-/**
- * «Акцент по игре»: the colour family of the whole panel (--brand, --brand-2, --brand-hover, --link) can follow a game.
- *   brand   - the community colour from the branding settings (default, no change)
- *   vrising / icarus - always that game's accent
- *   auto    - the game of the open server page, otherwise the game most of the servers belong to (only games that have
- *             an accent: V Rising, Icarus); with no such game the community colour stays
- * Contrast is guaranteed by brandVars (white on fills >= 4.5:1, brand text >= 4.5:1 on card, soft and raised surfaces).
- * The choice is remembered per browser (localStorage, wrapped in try/catch).
- */
-export type AccentMode = 'auto' | 'vrising' | 'icarus' | 'brand';
-export const ACCENT_MODES: { id: AccentMode; label: string; hint: string }[] = [
-  { id: 'auto', label: 'Авто', hint: 'Цвет игры открытого сервера или основной игры сообщества' },
-  { id: 'vrising', label: 'V Rising', hint: 'Всегда фиолетовый акцент V Rising' },
-  { id: 'icarus', label: 'Icarus', hint: 'Всегда янтарный акцент Icarus' },
-  { id: 'brand', label: 'По бренду', hint: 'Цвет сообщества из раздела «Оформление»' },
-];
-/** games that have an accent of their own */
-const ACCENT_GAMES: readonly string[] = ['vrising', 'icarus'];
-
-const KEY = 'coregsm_accent';
-const MODES: AccentMode[] = ['auto', 'vrising', 'icarus', 'brand'];
-
-export const readAccentMode = (): AccentMode => {
-  try {
-    const v = localStorage.getItem(KEY) as AccentMode | null;
-    return v && MODES.includes(v) ? v : 'brand';
-  } catch {
-    return 'brand';
-  }
-};
-
-let mode: AccentMode = typeof window === 'undefined' ? 'brand' : readAccentMode();
-/** the accent game resolved from the route / the server list while mode is 'auto' */
-let autoGame: string | null = null;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-
-export function setAccentMode(m: AccentMode) {
-  mode = m;
-  try {
-    if (m === 'brand') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, m);
-  } catch {
-    /* private mode: applies for this visit only */
-  }
-  emit();
-}
-
-/** hex colour of the accent that is in force, or null when the community colour applies */
-export function accentColor(): string | null {
-  if (mode === 'brand') return null;
-  const g = mode === 'auto' ? autoGame : mode;
-  return g && findGame(g) ? gameColor(g) : null;
-}
-
-const isDark = (root: HTMLElement) => {
-  const a = root.getAttribute('data-theme');
-  return a === 'dark' || (!a && window.matchMedia('(prefers-color-scheme: dark)').matches);
-};
-
-/**
- * Writes --brand / --brand-hover / --brand-2 / --link for the community colours, replaced by the accent when one is in force.
- * Used by useBrand (App.tsx) and by the live preview in Settings so they never fight each other.
- */
-export function paintBrand(color: string, color2?: string) {
-  const root = document.documentElement;
-  const dark = isDark(root);
-  const st = getComputedStyle(root);
-  const surf = (n: string, f: RGB) => parseTriplet(st.getPropertyValue(`--${n}`)) ?? f;
-  const card = surf('card', dark ? [18, 20, 27] : WHITE);
-  const soft = surf('soft', dark ? [30, 33, 44] : [236, 238, 246]);
-  const raised = surf('raised', card);
-  // brand text must read on the worst of the surfaces it can sit on: the lightest one in the dark theme
-  // (light text), the darkest one in the light theme (dark text)
-  const lum = (c: RGB) => c[0] + c[1] + c[2];
-  const worse = (a: RGB, b: RGB) => ((lum(a) > lum(b)) === dark ? a : b);
-  const lightest = worse(raised, soft);
-  const accent = accentColor();
-  const v = brandVars(accent ?? color, accent ? undefined : color2, dark, card, lightest);
-  root.style.setProperty('--brand', triplet(v.fill));
-  root.style.setProperty('--brand-hover', triplet(v.hover));
-  root.style.setProperty('--brand-2', triplet(v.end));
-  root.style.setProperty('--link', triplet(v.link));
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', accent ?? color);
-}
-
-/** subscribes to accent changes (mode or the auto game); `fn` should repaint the brand */
-export function onAccentChange(fn: () => void) {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
-}
-
-export function useAccentMode(): [AccentMode, (m: AccentMode) => void] {
-  const [m, setM] = useState<AccentMode>(mode);
-  useEffect(() => onAccentChange(() => setM(mode)), []);
-  return [m, setAccentMode];
-}
-
-/**
- * Keeps the 'auto' game up to date: call once from App when the shell is shown. Fetches the server list once (only in
- * auto mode) and follows the route /servers/<id>. Does nothing in the other modes.
- */
-export function useAutoAccent(active: boolean, route: { page: string; sub: string }) {
-  const [m] = useAccentMode();
-  const [servers, setServers] = useState<Pick<Server, 'id' | 'game'>[]>([]);
-  useEffect(() => {
-    if (!active || m !== 'auto') return;
-    let alive = true;
-    api<Server[]>('/servers').then((s) => { if (alive) setServers(s.map((x) => ({ id: x.id, game: x.game }))); }).catch(() => undefined);
-    return () => { alive = false; };
-  }, [active, m]);
-  useEffect(() => {
-    let g: string | null = null;
-    if (m === 'auto') {
-      const id = route.page === 'servers' ? Number(route.sub.split('/')[0]) : NaN;
-      const here = Number.isFinite(id) ? servers.find((s) => s.id === id)?.game : undefined;
-      if (here && ACCENT_GAMES.includes(here)) g = here;
-      else {
-        const count = new Map<string, number>();
-        servers.forEach((s) => count.set(s.game, (count.get(s.game) ?? 0) + 1));
-        const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
-        if (top && ACCENT_GAMES.includes(top[0])) g = top[0];
-      }
-    }
-    if (g !== autoGame) { autoGame = g; emit(); }
-  }, [m, route.page, route.sub, servers]);
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
@@ -126083,8 +125889,6 @@ export interface Brand {
   preset?: string;
   /** the theme of visitors who have not picked one (set by the administrator) */
   theme?: 'auto' | 'light' | 'dark';
-  /** the look of visitors who have not chosen one (set by the administrator) */
-  look?: 'classic' | 'ember';
   hasLogo: boolean;
   logoV: number;
 }
@@ -126219,18 +126023,15 @@ export interface Appearance {
   noMap: boolean;
   /** pure black page and darker cards in the dark theme (saves an OLED screen, rests the eyes at night) */
   oled: boolean;
-  /** the «Ember» look: graphite and an orange accent, firmer shapes (data-ember) */
-  ember: boolean;
 }
 
 /** presets: a few options at once; the ones not named are switched off */
-export type PresetId = 'classic' | 'ember' | 'contrast' | 'soft' | 'oled';
+export type PresetId = 'standard' | 'contrast' | 'soft' | 'oled';
 export const PRESETS: Record<PresetId, Appearance> = {
-  classic: { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false, ember: false },
-  ember: { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false, ember: true },
-  contrast: { reduceMotion: false, largeText: true, highContrast: true, liteData: false, noMap: false, shapes: false, oled: false, ember: false },
-  soft: { reduceMotion: true, largeText: false, highContrast: false, liteData: true, noMap: false, shapes: false, oled: false, ember: false },
-  oled: { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: true, ember: false },
+  standard: { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false },
+  contrast: { reduceMotion: false, largeText: true, highContrast: true, liteData: false, noMap: false, shapes: false, oled: false },
+  soft: { reduceMotion: true, largeText: false, highContrast: false, liteData: true, noMap: false, shapes: false, oled: false },
+  oled: { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: true },
 };
 export const PRESET_IDS = Object.keys(PRESETS) as PresetId[];
 /** the preset the options match exactly, or null (a custom mix) */
@@ -126239,35 +126040,20 @@ export function presetOf(a: Appearance): PresetId | null {
 }
 
 export const APPEARANCE_KEY = 'coregsm_appearance';
-/** the visitor's own choice of the look ('1' Ember, '0' classic): written only when they pick one */
-export const LOOK_KEY = 'coregsm_look';
-/** the look the administrator set for everyone who has not picked one ('ember' | 'classic') */
-export const LOOK_DEFAULT_KEY = 'coregsm_look_default';
-
-/** the look in force: the own choice, else the default of the administrator, else classic */
-function readEmber(): boolean {
-  try {
-    const own = localStorage.getItem(LOOK_KEY);
-    if (own === '1' || own === '0') return own === '1';
-    return localStorage.getItem(LOOK_DEFAULT_KEY) === 'ember';
-  } catch {
-    return false;
-  }
-}
-export const DEFAULT_APPEARANCE: Appearance = { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false, ember: false };
+export const DEFAULT_APPEARANCE: Appearance = { reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false };
 
 /** anything (a stored string, a broken value) -> a complete Appearance */
 export function normalizeAppearance(raw: unknown): Appearance {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { reduceMotion: r.reduceMotion === true, largeText: r.largeText === true, highContrast: r.highContrast === true, liteData: r.liteData === true, shapes: r.shapes === true, noMap: r.noMap === true, oled: r.oled === true, ember: r.ember === true };
+  return { reduceMotion: r.reduceMotion === true, largeText: r.largeText === true, highContrast: r.highContrast === true, liteData: r.liteData === true, shapes: r.shapes === true, noMap: r.noMap === true, oled: r.oled === true };
 }
 
 function read(): Appearance {
   try {
     const s = localStorage.getItem(APPEARANCE_KEY);
-    return { ...(s ? normalizeAppearance(JSON.parse(s)) : DEFAULT_APPEARANCE), ember: readEmber() };
+    return s ? normalizeAppearance(JSON.parse(s)) : DEFAULT_APPEARANCE;
   } catch {
-    return { ...DEFAULT_APPEARANCE, ember: readEmber() };
+    return DEFAULT_APPEARANCE;
   }
 }
 
@@ -126299,12 +126085,8 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   set('data-shapes', a.shapes ? '1' : null);
   set('data-nomap', a.noMap ? '1' : null);
   set('data-oled', a.oled ? '1' : null);
-  set('data-ember', a.ember ? '1' : null);
-  // the icon of the tab and of the home screen takes the colour of the look
-  const icon = (sel: string, href: string) => { const el = root.ownerDocument.querySelector<HTMLLinkElement>(sel); if (el) el.href = href; };
-  icon("link[rel='icon'][type='image/svg+xml']", a.ember ? '/logo-ember.svg' : '/logo.svg');
-  icon("link[rel='icon'][sizes='192x192']", a.ember ? '/logo-ember-192.png' : '/logo-192.png');
-  icon("link[rel='apple-touch-icon']", a.ember ? '/apple-touch-icon-ember.png' : '/apple-touch-icon.png');
+  // the one look of the panel: the style sheets are written against this mark (index.html has it from the first paint)
+  set('data-ember', '1');
 }
 
 let current: Appearance = typeof window === 'undefined' ? DEFAULT_APPEARANCE : read();
@@ -126314,35 +126096,14 @@ export const getAppearance = () => current;
 
 export function setAppearance(patch: Partial<Appearance>) {
   const next = normalizeAppearance({ ...current, ...patch });
-  if (patch.ember === undefined && next.reduceMotion === current.reduceMotion && next.largeText === current.largeText && next.highContrast === current.highContrast && next.liteData === current.liteData && next.shapes === current.shapes && next.noMap === current.noMap && next.oled === current.oled && next.ember === current.ember) return;
+  if ((Object.keys(next) as (keyof Appearance)[]).every((k) => next[k] === current[k])) return;
   current = next;
   try {
-    // the look is stored on its own, and only when the visitor picks it: the administrator's default stays in force until then
-    if (patch.ember !== undefined) localStorage.setItem(LOOK_KEY, next.ember ? '1' : '0');
-    const { ember: _look, ...rest } = next;
-    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(rest));
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
   } catch {
     /* private mode: applied for this visit only */
   }
   applyAppearance(next);
-  listeners.forEach((l) => l());
-}
-
-/** the default look of the administrator: applies to everyone who has not picked a look in their profile */
-export function applyDefaultLook(def: 'classic' | 'ember') {
-  try {
-    localStorage.setItem(LOOK_DEFAULT_KEY, def);
-  } catch {
-    /* not remembered: applied for this visit only */
-  }
-  try {
-    const own = localStorage.getItem(LOOK_KEY);
-    if (own === '1' || own === '0') return;
-  } catch { /* private mode */ }
-  const ember = def === 'ember';
-  if (ember === current.ember) return;
-  current = { ...current, ember };
-  applyAppearance(current);
   listeners.forEach((l) => l());
 }
 
@@ -126351,7 +126112,7 @@ export function initAppearance() {
   current = read();
   applyAppearance(current);
   window.addEventListener('storage', (e) => {
-    if (e.key !== APPEARANCE_KEY && e.key !== LOOK_KEY) return;
+    if (e.key !== APPEARANCE_KEY) return;
     current = read();
     applyAppearance(current);
     listeners.forEach((l) => l());
@@ -126602,21 +126363,6 @@ export const BLACK: RGB = [0, 0, 0];
 const hex = (c: RGB) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 
 /**
- * CSS-variable values of the brand colour(s): `fill` (buttons, white text >= 4.5:1), `hover`, `end` (the other end
- * of the gradients: the second colour darkened until white text reads >= 4.5:1, or a darker mix of `fill`) and `link`
- * (brand-coloured text, >= 4.5:1 on the card and soft surfaces).
- */
-export function brandVars(color: string, color2: string | undefined, dark: boolean, card: RGB, soft: RGB) {
-  const base = parseHex(color) ?? ([79, 70, 229] as RGB);
-  const fill = contrast(base, WHITE) >= 4.5 ? base : ensureContrast(base, [WHITE], 4.5, 'darken');
-  const hover = mix(fill, BLACK, 0.14);
-  const link = dark ? ensureContrast(mix(base, WHITE, 0.45), [card, soft], 4.5, 'lighten') : ensureContrast(base, [card, soft], 4.5, 'darken');
-  const second = color2 ? parseHex(color2) : null;
-  const end = second ? (contrast(second, WHITE) >= 4.5 ? second : ensureContrast(second, [WHITE], 4.5, 'darken')) : mix(fill, BLACK, 0.24);
-  return { fill, hover, end, link };
-}
-
-/**
  * Two-stop gradient for a tile cover from a game colour: c1 is the deeper end (white text keeps >= 4.5:1),
  * c2 a lighter, slightly warmer end (large white text keeps >= 3:1).
  */
@@ -126627,35 +126373,6 @@ export function gradientFor(color: string): [string, string] {
   const warm = fromHsl([(h + 14) % 360, clamp(s, 0, 0.95), l]);
   const c2 = ensureContrast(warm, [WHITE], 3, 'darken');
   return [hex(c1), hex(c2)];
-}
-__COREGSM_EOF__
-  mkdir -p "$APP_DIR/core-frontend/src/components"
-  cat > "$APP_DIR/core-frontend/src/components/AccentPicker.tsx" << '__COREGSM_EOF__'
-import type { CSSProperties } from 'react';
-import { ACCENT_MODES, useAccentMode } from '../accent';
-import { gameColor } from '../games';
-import { t, useI18n } from '../i18n';
-
-const swatch: Record<string, string | undefined> = { vrising: gameColor('vrising'), icarus: gameColor('icarus') };
-
-/** «Акцент по игре»: a segmented choice kept in this browser only (see accent.ts) */
-export function AccentPicker() {
-  useI18n();
-  const [mode, setMode] = useAccentMode();
-  return (
-    <div>
-      <span id="accent-label" className="label">{t('d2.acc.label')}</span>
-      <div className="seg flex-wrap" role="group" aria-labelledby="accent-label">
-        {ACCENT_MODES.map((o) => (
-          <button key={o.id} type="button" className="seg-item" aria-pressed={mode === o.id} onClick={() => setMode(o.id)}>
-            {swatch[o.id] && <span className="accent-dot" style={{ '--sw': swatch[o.id] } as CSSProperties} aria-hidden />}
-            {o.label}
-          </button>
-        ))}
-      </div>
-      <p className="mt-2 text-sm font-semibold text-mute">{ACCENT_MODES.find((o) => o.id === mode)?.hint}. {t('d2.acc.remembered')}</p>
-    </div>
-  );
 }
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components"
@@ -127033,7 +126750,7 @@ __COREGSM_EOF__
   cat > "$APP_DIR/core-frontend/src/components/AppFooter.test.tsx" << '__COREGSM_EOF__'
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AppFooter, CHANGELOG_URL, PROJECT_URL, footVersionText } from './ShellExtras';
+import { AppFooter, CHANGELOG_URL, footVersionText } from './ShellExtras';
 
 describe('footVersionText', () => {
   it('writes a readable version as «v1.0.0.50»', () => expect(footVersionText('1.0.0.50')).toBe('v1.0.0.50'));
@@ -127041,10 +126758,12 @@ describe('footVersionText', () => {
 });
 
 describe('AppFooter', () => {
-  it('shows the version of the panel with a tooltip', () => {
+  it('shows the version of the panel with a tooltip, leading to the changelog', () => {
     const html = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.0.50" />);
     expect(html).toContain('v1.0.0.50');
     expect(html).toContain('app-foot-ver');
+    expect(html).toContain(`href="${CHANGELOG_URL}"`);
+    expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toMatch(/title="[^"]*1\.0\.0\.50[^"]*"/);
   });
 
@@ -127053,26 +126772,11 @@ describe('AppFooter', () => {
     expect(renderToStaticMarkup(<AppFooter brand="CoreGSM" />)).not.toContain('app-foot-ver');
   });
 
-  it('has an svg icon for every link and for the version, all hidden from screen readers', () => {
-    const html = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.0.50" />);
-    expect((html.match(/<svg/g) ?? []).length).toBe(7);
-    expect((html.match(/aria-hidden="true"/g) ?? []).length).toBeGreaterThanOrEqual(7);
-  });
-
-  it('the default brand leads to the project and the version to the changelog; a custom name stays plain', () => {
-    const own = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.91" />);
-    expect(own).toContain(`href="${PROJECT_URL}"`);
-    expect(own).toContain(`href="${CHANGELOG_URL}"`);
-    expect(own).toContain('rel="noopener noreferrer"');
-    const custom = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.91" />);
-    expect(custom).not.toContain(PROJECT_URL + '"');
-    expect(custom).toContain(`href="${CHANGELOG_URL}"`);
-  });
-
-  it('keeps the brand and the section links', () => {
-    const html = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.0.50" />);
+  it('keeps the brand, and the section links where they are asked for', () => {
+    const html = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.0.50" links />);
     expect(html).toContain('Моя панель');
-    expect(html).toContain('href="/servers"');
+    expect(html).toContain('href="/status"');
+    expect(renderToStaticMarkup(<AppFooter brand="Моя панель" />)).not.toContain('href="/status"');
   });
 });
 __COREGSM_EOF__
@@ -131027,14 +130731,11 @@ __COREGSM_EOF__
   cat > "$APP_DIR/core-frontend/src/components/NotFound.tsx" << '__COREGSM_EOF__'
 import { IconArrow } from '../ui';
 import { t, useI18n } from '../i18n';
-import { NotFoundArt } from './Illustrations';
 import { EmberArt, StateView } from './StateView';
-import { useAppearance } from '../appearance';
 
 /** Unknown route or unknown server id. `kind` only changes the wording; both buttons are always there. */
 export default function NotFound({ kind = 'page' }: { kind?: 'page' | 'server' }) {
   useI18n();
-  const [{ ember }] = useAppearance();
   return (
     <StateView
       kind="notfound"
@@ -131042,7 +130743,7 @@ export default function NotFound({ kind = 'page' }: { kind?: 'page' | 'server' }
       className="mx-auto max-w-xl gap-3! sm:py-14!"
       art={(
         <>
-          {ember ? <div className="text-link"><EmberArt /></div> : <NotFoundArt />}
+          <div className="text-link"><EmberArt /></div>
           <p className="nf-code text-6xl font-black leading-none tracking-tighter sm:text-7xl" aria-hidden>404</p>
         </>
       )}
@@ -132523,7 +132224,7 @@ import { useAppearance } from '../appearance';
 import { t, useI18n } from '../i18n';
 import { GameAvatar, UserAvatar } from '../ui';
 import { useRecentServers } from '../ui/recent';
-import { FootAbout, FootBans, FootCommunity, FootNews, FootServers, FootStatus, FootTag } from './FooterIcons';
+import { FootTag } from './FooterIcons';
 import { MenuAdmin, MenuLogout, MenuUser } from './HeaderIcons';
 import '../styles/shell.css';
 
@@ -132609,57 +132310,25 @@ export function usePanelPulse(enabled: boolean): number {
 /** «1.0.0.50» is shown as «v1.0.0.50»; a short build id (an older install) as it is */
 export const footVersionText = (v: string): string => (/^\d+(\.\d+)+$/.test(v) ? `v${v}` : v);
 
-/** the project of the panel and the changelog of its versions (every version has a section in CHANGELOG.md) */
-export const PROJECT_URL = 'https://github.com/RJ-Bond/CoreGSM';
-export const CHANGELOG_URL = `${PROJECT_URL}/blob/main/CHANGELOG.md`;
-const DEFAULT_BRAND = 'CoreGSM';
+/** the changelog of the versions of the panel (every version has a section in it) */
+export const CHANGELOG_URL = 'https://github.com/RJ-Bond/CoreGSM/blob/main/CHANGELOG.md';
 
-export function AppFooter({ brand, version, compact = false, links = false }: { brand: string; version?: string | null; compact?: boolean; links?: boolean }) {
+export function AppFooter({ brand, version, links = false }: { brand: string; version?: string | null; links?: boolean }) {
   useI18n();
-  if (compact) {
-    return (
-      <footer className="app-foot app-foot-compact">
-        <span className="font-black">{brand}</span>
-        {links && (
-          <nav aria-label={t('nav.sections')}>
-            <a href="/status">{t('nav.status')}</a>
-            <a href="/bans">{t('nav.bans')}</a>
-            <a href="/community">{t('nav.community')}</a>
-            <a href="/about">{t('foot.about')}</a>
-            <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
-          </nav>
-        )}
-        <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
-        {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
-      </footer>
-    );
-  }
   return (
-    <footer className="app-foot">
-      <div className="app-foot-col">
-        {/* a panel that carries its own name is not the project: only the default brand leads to the project page */}
-        {brand === DEFAULT_BRAND
-          ? <a className="text-lg font-black" href={PROJECT_URL} target="_blank" rel="noopener noreferrer" title={t('foot.project')}>{brand}</a>
-          : <span className="text-lg font-black">{brand}</span>}
-        <p className="app-foot-note">{t('foot.tagline')}</p>
-      </div>
-      <div className="app-foot-col">
-        <p className="app-foot-title">{t('nav.sections')}</p>
-        <nav className="app-foot-links" aria-label={t('nav.sections')}>
-          <a href="/servers"><FootServers />{t('nav.servers')}</a>
-          <a href="/news"><FootNews />{t('nav.news')}</a>
-          <a href="/status"><FootStatus />{t('nav.status')}</a>
-          <a href="/community"><FootCommunity />{t('nav.community')}</a>
-          <a href="/bans"><FootBans />{t('nav.bans')}</a>
-          <a href="/about"><FootAbout />{t('foot.about')}</a>
+    <footer className="app-foot app-foot-compact">
+      <span className="font-black">{brand}</span>
+      {links && (
+        <nav aria-label={t('nav.sections')}>
+          <a href="/status">{t('nav.status')}</a>
+          <a href="/bans">{t('nav.bans')}</a>
+          <a href="/community">{t('nav.community')}</a>
+          <a href="/about">{t('foot.about')}</a>
+          <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
         </nav>
-      </div>
-      <div className="app-foot-col">
-        <p className="app-foot-title">{t('foot.panel')}</p>
-        <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
-        {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
-        {brand === DEFAULT_BRAND && <a href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer">{t('foot.changelog')}</a>}
-      </div>
+      )}
+      <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
+      {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
     </footer>
   );
 }
@@ -132710,7 +132379,7 @@ export function Crumbs({ items }: { items: [href: string, label: ReactNode, menu
   );
 }
 
-// ---------- the date in the top left corner of the content (the Ember look, wide screens) ----------
+// ---------- the date in the top left corner of the content (wide screens) ----------
 export function TopLine() {
   const { lang } = useI18n();
   const d = new Date();
@@ -132718,7 +132387,7 @@ export function TopLine() {
   return <div className="emb-topline" aria-hidden>{text.charAt(0).toUpperCase() + text.slice(1)}</div>;
 }
 
-// ---------- the servers opened last: a short list in the side column (the Ember look, wide screens) ----------
+// ---------- the servers opened last: a short list in the side column (wide screens) ----------
 export function RecentServers({ currentId }: { currentId?: number }) {
   useI18n();
   const list = useRecentServers();
@@ -132776,7 +132445,6 @@ export function ProfileMenu({ me, isStaff, logout, active }: { me: Me; isStaff: 
           {isStaff && <a role="menuitem" className={`${link} pm-ico`} href="/admin"><MenuAdmin />{t('nav.admin')}</a>}
           <div className="pm-sep" role="separator" />
           {/* one tap, and the menu stays open so both can be set at once */}
-          <button type="button" role="menuitemcheckbox" aria-checked={look.ember} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ ember: !look.ember }); }}>{t('pf.a11y.ember')}</button>
           <button type="button" role="menuitemcheckbox" aria-checked={look.largeText} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ largeText: !look.largeText }); }}>{t('pf.a11y.text')}</button>
           <button type="button" role="menuitemcheckbox" aria-checked={look.liteData} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ liteData: !look.liteData }); }}>{t('pf.a11y.lite')}</button>
           <div className="pm-sep" role="separator" />
@@ -133189,7 +132857,6 @@ import { ApiError } from '../api';
 import { t } from '../i18n';
 import { Icon, IconError, IconInfo, IconSearch, IconShield } from '../icons';
 import { EmptyArt, type ArtScene } from './EmptyArt';
-import { useAppearance } from '../appearance';
 
 /**
  * One family of «nothing here» screens: empty list, load error (with «Повторить»), no access, not found, no connection.
@@ -133202,7 +132869,7 @@ const IconOffline = ({ size = 28 }: { size?: number }) => (
   <Icon size={size}><path d="M3 3l18 18M5 12.5a10 10 0 0 1 3.3-2.2M10.6 6.2A14 14 0 0 1 22 10M8.5 16a5 5 0 0 1 5.6-1.2M12 20h.01" /></Icon>
 );
 
-/** the Ember look: a warm ember in a soft round, instead of the icon tile (empty lists and not-found pages) */
+/** a warm ember in a soft round, instead of the icon tile (empty lists and not-found pages) */
 export function EmberArt() {
   return (
     <svg className="state-ember" width="84" height="84" viewBox="0 0 84 84" fill="none" aria-hidden>
@@ -133255,7 +132922,6 @@ export function StateView({
   heading?: 'h1' | 'h2' | 'h3';
   children?: ReactNode;
 }) {
-  const [{ ember }] = useAppearance();
   const head = title ?? t(`state.${kind}.title`);
   const body = text ?? t(`state.${kind}.text`);
   const alert = kind === 'error' || kind === 'forbidden';
@@ -133266,8 +132932,8 @@ export function StateView({
       role={alert ? 'alert' : 'status'}
       data-state={kind}
     >
-      {/* the Ember look: every empty list has the same picture (an ember), the pages that bring their own art (404) keep it */}
-      {scene ? <div className="mb-1"><EmptyArt scene={scene} /></div> : (ember && kind === 'empty' ? null : art) ?? (ember && (kind === 'empty' || kind === 'notfound') ? <div className="mb-1 text-link"><EmberArt /></div> : <div className={`mb-1 grid h-14 w-14 place-items-center rounded-3xl ${TILE[kind]}`}><KindIcon kind={kind} /></div>)}
+      {/* every empty list has the same picture (an ember); the pages that bring their own art (404) keep it */}
+      {scene ? <div className="mb-1"><EmptyArt scene={scene} /></div> : (kind === 'empty' ? null : art) ?? (kind === 'empty' || kind === 'notfound' ? <div className="mb-1 text-link"><EmberArt /></div> : <div className={`mb-1 grid h-14 w-14 place-items-center rounded-3xl ${TILE[kind]}`}><KindIcon kind={kind} /></div>)}
       <H className={heading === 'h1' ? 'text-2xl font-extrabold tracking-[-0.02em]' : 'text-lg font-black'}>{head}</H>
       {body && <p className="max-w-sm font-semibold text-mute">{body}</p>}
       {(onRetry || action || children) && (
@@ -137498,11 +137164,10 @@ export function newsWhen(at: number): string {
 
 const hex = (n: number | undefined) => `#${(n ?? 0x5b4fe0).toString(16).padStart(6, '0')}`;
 
-/** the Ember look: the picture in front of a title is the rubric's job, not the title's */
+/** the picture in front of a title is the rubric's job, not the title's */
 const isPicture = (c: string) => /^\p{Extended_Pictographic}$/u.test(c);
 const isGlue = (c: string) => c === '‍' || c === '️' || /^\p{Emoji_Modifier}$/u.test(c) || /^\s$/u.test(c);
 const plainTitle = (title: string): string => {
-  if (typeof document === 'undefined' || document.documentElement.dataset.ember !== '1') return title;
   const chars = Array.from(title);
   if (!chars.length || !isPicture(chars[0])) return title;
   let i = 0;
@@ -139949,26 +139614,15 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/profile"
   cat > "$APP_DIR/core-frontend/src/components/profile/LookRegion.tsx" << '__COREGSM_EOF__'
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ACCENT_MODES, useAccentMode, type AccentMode } from '../../accent';
 import { PRESET_IDS, PRESETS, presetOf, useAppearance, type Appearance, type PresetId } from '../../appearance';
-import { gameColor } from '../../games';
 import { EMBER_ACCENTS, EMBER_ACCENT_SWATCH, useEmberAccent } from '../../emberAccent';
 import { type Prefs, type TKey, t, updatePrefs, useI18n } from '../../i18n';
 import { fmtDateTime, Section, Switch, toast, useDensity, type Density } from '../../ui';
 
-const ACCENT_TEXT: Record<AccentMode, { label: TKey; hint: TKey }> = {
-  auto: { label: 'pf.accent.auto', hint: 'pf.accent.autoHint' },
-  vrising: { label: 'pf.accent.vrising', hint: 'pf.accent.vrisingHint' },
-  icarus: { label: 'pf.accent.icarus', hint: 'pf.accent.icarusHint' },
-  brand: { label: 'pf.accent.brand', hint: 'pf.accent.brandHint' },
-};
-const swatch: Record<string, string | undefined> = { vrising: gameColor('vrising'), icarus: gameColor('icarus') };
-
-/** «Оформление»: panel density and the game accent (both kept in this browser only) */
+/** «Оформление»: panel density, the accent and the accessibility switches (kept in this browser only) */
 export function AppearanceCard() {
   useI18n();
   const [density, setDensity] = useDensity();
-  const [mode, setMode] = useAccentMode();
   const [look, setLook] = useAppearance();
   const [emberAccent, setEmberAccent] = useEmberAccent();
   const a11y: [keyof Appearance, TKey, TKey][] = [
@@ -139979,7 +139633,6 @@ export function AppearanceCard() {
     ['shapes', 'pf.a11y.shapes', 'pf.a11y.shapesHint'],
     ['noMap', 'pf.a11y.map', 'pf.a11y.mapHint'],
     ['oled', 'pf.a11y.oled', 'pf.a11y.oledHint'],
-    ['ember', 'pf.a11y.ember', 'pf.a11y.emberHint'],
   ];
   const active = presetOf(look);
   const options: [Density, TKey, TKey][] = [
@@ -140007,31 +139660,17 @@ export function AppearanceCard() {
         <p className="mt-2 text-sm font-semibold text-mute">{t(options.find((o) => o[0] === density)?.[2] ?? 'pf.density.normalHint')} {t('pf.thisBrowser')}</p>
       </div>
       <div>
-        <span id="accent-label" className="label">{t('pf.accent.label')}</span>
-        <div className="seg flex-wrap" role="group" aria-labelledby="accent-label">
-          {ACCENT_MODES.map((o) => (
-            <button key={o.id} type="button" className="seg-item" aria-pressed={mode === o.id} onClick={() => setMode(o.id)}>
-              {swatch[o.id] && <span className="accent-dot" style={{ '--sw': swatch[o.id] } as CSSProperties} aria-hidden />}
-              {t(ACCENT_TEXT[o.id].label)}
+        <span id="ember-accent-label" className="label">{t('pf.emberAccent.label')}</span>
+        <div className="seg flex-wrap" role="group" aria-labelledby="ember-accent-label">
+          {EMBER_ACCENTS.map((id) => (
+            <button key={id} type="button" className="seg-item" aria-pressed={emberAccent === id} onClick={() => setEmberAccent(id)}>
+              <span className="accent-dot" style={{ '--sw': EMBER_ACCENT_SWATCH[id] } as CSSProperties} aria-hidden />
+              {t(`pf.emberAccent.${id}` as TKey)}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-sm font-semibold text-mute">{t(ACCENT_TEXT[mode].hint)} {t('pf.thisBrowser')}</p>
+        <p className="mt-2 text-sm font-semibold text-mute">{t('pf.emberAccent.hint')} {t('pf.thisBrowser')}</p>
       </div>
-      {look.ember && (
-        <div>
-          <span id="ember-accent-label" className="label">{t('pf.emberAccent.label')}</span>
-          <div className="seg flex-wrap" role="group" aria-labelledby="ember-accent-label">
-            {EMBER_ACCENTS.map((id) => (
-              <button key={id} type="button" className="seg-item" aria-pressed={emberAccent === id} onClick={() => setEmberAccent(id)}>
-                <span className="accent-dot" style={{ '--sw': EMBER_ACCENT_SWATCH[id] } as CSSProperties} aria-hidden />
-                {t(`pf.emberAccent.${id}` as TKey)}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-sm font-semibold text-mute">{t('pf.emberAccent.hint')} {t('pf.thisBrowser')}</p>
-        </div>
-      )}
       <div role="group" aria-labelledby="a11y-label">
         <span id="a11y-label" className="label">{t('pf.a11y.label')}</span>
         <ul className="space-y-1">
@@ -144802,7 +144441,7 @@ export default function ServerTabs({ id, tab, counts, toc, mini }: { id: number;
     const hdr = document.querySelector<HTMLElement>('header.glass');
     if (!hdr) return;
     // a header laid out as a side column (the Ember look) takes no height from the top of the page
-    const measure = () => setTop(getComputedStyle(hdr).position === 'fixed' && hdr.offsetHeight > window.innerHeight * 0.6 ? (document.documentElement.dataset.ember === '1' && document.documentElement.dataset.page !== 'admin' ? 72 : 12) : Math.round(parseFloat(getComputedStyle(hdr).top || '0') + hdr.offsetHeight + 8));
+    const measure = () => setTop(getComputedStyle(hdr).position === 'fixed' && hdr.offsetHeight > window.innerHeight * 0.6 ? (document.documentElement.dataset.page !== 'admin' ? 72 : 12) : Math.round(parseFloat(getComputedStyle(hdr).top || '0') + hdr.offsetHeight + 8));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(hdr);
@@ -146510,7 +146149,6 @@ import { useId, useState, type JSX, type PointerEvent } from 'react';
 import { AnimatedNumber, fmtTime, LAG_PING, num } from '../../ui';
 import { IconError, IconOk, IconWarn, IconWrench, IconClock } from '../../icons';
 import { t, useI18n } from '../../i18n';
-import { useAppearance } from '../../appearance';
 import type { Server } from '../../api';
 import { chartPoints, chartStart, hasEnoughHistory, pulseOf, type OverviewData, type PulseState } from './overviewLogic';
 
@@ -146600,14 +146238,13 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
   // one narrow strip; opened, it shows the big chart (remembered in this browser)
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } });
   const toggle = () => setOpen((v) => { try { localStorage.setItem(OPEN_KEY, v ? '0' : '1'); } catch { /* not remembered */ } return !v; });
-  const [{ ember }] = useAppearance();
   const { state, problems } = pulseOf(servers);
   const online = servers.filter((s) => s.online);
   const players = online.reduce((n, s) => n + s.players, 0);
   const pings = online.filter((s) => s.ping != null).map((s) => s.ping as number);
   const avg = pings.length ? Math.round(pings.reduce((a, b) => a + b, 0) / pings.length) : null;
 
-  // problems are one slim alert row (icon, count, names, arrow); the strip below stays neutral
+  // with a problem the title is a link to it
   const alert = state === 'bad' || state === 'warn';
   let title = '';
   let sub = '';
@@ -146635,30 +146272,12 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
   }
   const first = problems[0];
   return (
-    <div className="pulse-wrap">
-      {alert && first && !ember && (
-        <a
-          className={`pulse-alert pulse-alert-${state}`}
-          href={problems.length === 1 ? `/servers/${first.id}` : '#srv-list'}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-            e.preventDefault();
-            if (problems.length === 1) onOpen?.(first);
-            else document.getElementById('srv-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-        >
-          <span className="pulse-alert-icon" aria-hidden>{ICON[state]}</span>
-          <span className="pulse-alert-title">{title}</span>
-          <span className="pulse-alert-names">{sub}</span>
-          <span className="pulse-alert-go" aria-hidden>→</span>
-        </a>
-      )}
     <section className={`pulse pulse-${state} ${open ? 'is-open' : 'is-compact'}`} aria-label={t('srv.pulse.label')}>
       <button type="button" className="pulse-line" aria-expanded={open} onClick={toggle}>
         <b>{t('srv.pulse.line', { n: players, s: online.length, total: servers.length })}</b>
         <span aria-hidden className="pulse-chev">▾</span>
       </button>
-      {ember && !(quietDown && state === 'bad') && (
+      {!(quietDown && state === 'bad') && (
         <div className="pulse-state" role="status">
           <span className="pulse-icon" aria-hidden>{ICON[state]}</span>
           {alert && first ? (
@@ -146673,13 +146292,6 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
               }}
             >{title}</a>
           ) : <span className="pulse-title">{title}</span>}
-          {sub && <span className="pulse-sub">{sub}</span>}
-        </div>
-      )}
-      {!alert && !ember && (
-        <div className="pulse-state" role="status">
-          <span className="pulse-icon" aria-hidden>{ICON[state]}</span>
-          <span className="pulse-title">{title}</span>
           {sub && <span className="pulse-sub">{sub}</span>}
         </div>
       )}
@@ -146705,7 +146317,6 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
       <PlayersChart data={overview} now={now} />
       <button type="button" className="pulse-toggle" aria-expanded={open} onClick={toggle} title={t(open ? 'srv.pulse.less' : 'srv.pulse.more.btn')} aria-label={t(open ? 'srv.pulse.less' : 'srv.pulse.more.btn')}><span aria-hidden>▾</span></button>
     </section>
-    </div>
   );
 }
 __COREGSM_EOF__
@@ -147387,8 +146998,6 @@ import { t, useI18n } from '../../i18n';
 import { fmtDateTime, fmtTime, usePoll } from '../../ui';
 import { NewsBanner, cardOf } from '../news/PublicFeed';
 import { IconChevronDown } from '../../icons';
-import { useAppearance } from '../../appearance';
-import { StateView } from '../StateView';
 import type { OverviewData } from './overviewLogic';
 
 // v2: folded to one line by default (the block pushed the list down); a choice made since is kept
@@ -147496,63 +147105,51 @@ export function WhatsNew({ open, onToggle, overview }: { open: boolean; onToggle
     if (open && news?.sentAt && news.sentAt > seen) { markSeen(news.sentAt); const id = setTimeout(() => setSeen(news.sentAt as number), 4000); return () => clearTimeout(id); }
   }, [open, news, seen]);
   const card = news ? cardOf(news) : null;
-  const [{ ember }] = useAppearance();
-  // Ember: a block with nothing in it is not shown; an empty half of it is not shown either
-  if (ember && news === null && maint.length === 0) return null;
+  // a block with nothing in it is not shown; an empty half of it is not shown either
+  if (news === null && maint.length === 0) return null;
   return (
-    <aside className={`panel srv-new ${open && news === null && maint.length === 0 ? 'srv-new-compact' : ''}`} aria-label={t('srv.new.title')}>
+    <aside className="panel srv-new" aria-label={t('srv.new.title')}>
       <h2 className="m-0">
         <button type="button" className="srv-new-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
           <span className="font-black">{t('srv.new.title')}</span>
-          {ember && (news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
+          {(news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
           {fresh && <span className="srv-new-badge">{t('srv.new.fresh')}</span>}
           {/* folded: the last news in one line, the whole of it with a tap */}
           {!open && card && <span className="srv-new-peek">📰 {t('srv.new.peekDate', { title: card.title, date: news?.sentAt ? new Date(news.sentAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '' })}</span>}
           <span aria-hidden className={`srv-new-chev ${open ? 'open' : ''}`}><IconChevronDown /></span>
         </button>
       </h2>
-      {open && news === null && maint.length === 0 && (
-        <p id={bodyId} className="srv-new-quiet">{t('srv.new.quiet')}</p>
-      )}
-      {open && !(news === null && maint.length === 0) && (
+      {open && (
         <div id={bodyId} className="srv-new-body">
-          {!(ember && news === null) && <section>
+          {news !== null && <section>
             <h3 className="srv-new-h">{t('srv.new.news')}</h3>
             {news === undefined ? (
               <div className="skeleton h-16 rounded-2xl" aria-busy="true" />
-            ) : news ? (
-              card && (
-                <NewsBanner c={card}>
-                  <div className="nb-foot">
-                    {newsLink(news) && <a href={newsLink(news)!} target="_blank" rel="noopener noreferrer" className="btn-link btn-xs">{t('srv.new.openLink')}</a>}
-                    <a href="/news" className="btn-link btn-xs ml-auto">{t('srv.new.allNews')}</a>
-                  </div>
-                </NewsBanner>
-              )
-            ) : (
-              <StateView bare compact title={t('srv.new.noNews')} text="" />
+            ) : card && (
+              <NewsBanner c={card}>
+                <div className="nb-foot">
+                  {newsLink(news) && <a href={newsLink(news)!} target="_blank" rel="noopener noreferrer" className="btn-link btn-xs">{t('srv.new.openLink')}</a>}
+                  <a href="/news" className="btn-link btn-xs ml-auto">{t('srv.new.allNews')}</a>
+                </div>
+              </NewsBanner>
             )}
           </section>}
 
-          {!(ember && maint.length === 0) && <section>
+          {maint.length > 0 && <section>
             <h3 className="srv-new-h">{t('srv.new.maint')}</h3>
-            {maint.length === 0 ? (
-              <StateView bare compact title={t('srv.new.noMaint')} text="" />
-            ) : (
-              <ul className="srv-new-list">
-                {maint.map((m) => (
-                  <li key={m.id}>
-                    <span className={`srv-new-dot ${m.active ? 'bg-warn' : 'bg-mute'}`} aria-hidden />
-                    <div className="min-w-0">
-                      <div className="truncate font-extrabold">{m.name}{m.serverName ? ` · ${m.serverName}` : ''}</div>
-                      <div className="text-fs-sm font-bold text-mute">
-                        {m.active ? t('srv.new.until', { time: fmtDateTime(m.endTs) }) : t('srv.new.from', { from: fmtDateTime(m.startTs), to: fmtTime(m.endTs) })}
-                      </div>
+            <ul className="srv-new-list">
+              {maint.map((m) => (
+                <li key={m.id}>
+                  <span className={`srv-new-dot ${m.active ? 'bg-warn' : 'bg-mute'}`} aria-hidden />
+                  <div className="min-w-0">
+                    <div className="truncate font-extrabold">{m.name}{m.serverName ? ` · ${m.serverName}` : ''}</div>
+                    <div className="text-fs-sm font-bold text-mute">
+                      {m.active ? t('srv.new.until', { time: fmtDateTime(m.endTs) }) : t('srv.new.from', { from: fmtDateTime(m.startTs), to: fmtTime(m.endTs) })}
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>}
 
         </div>
@@ -147898,7 +147495,6 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/components/servers"
   cat > "$APP_DIR/core-frontend/src/components/servers/serverUi.tsx" << '__COREGSM_EOF__'
 // Pieces of the servers page: reactions to changes, capacity bar, empty states, skeletons.
-import { useAppearance } from '../../appearance';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Server } from '../../api';
 import { StateView } from '../StateView';
@@ -148085,47 +147681,25 @@ function SkeletonHero() {
   );
 }
 
+/** one card, four figures on the left and the curve on the right */
 function SkeletonPulse() {
-  const [{ ember }] = useAppearance();
-  // the Ember look: one card, four figures on the left and the curve on the right
-  if (ember) {
-    return (
-      <div className="tile col-span-full grid gap-4 p-4 sm:grid-cols-[minmax(240px,340px)_1fr] sm:p-5">
-        <div className="grid grid-cols-2 gap-2.5">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-[78px] rounded-2xl" />)}</div>
-        <div className="skeleton h-[140px] rounded-2xl max-sm:hidden" />
-      </div>
-    );
-  }
   return (
-    <div className="tile col-span-full flex min-h-[112px] flex-wrap items-center gap-4 p-4">
-      <div className="skeleton h-11 w-11 shrink-0 rounded-2xl" />
-      <div className="min-w-[160px] flex-1 space-y-2"><Bar w="55%" h={18} /><Bar w="35%" /></div>
-      <div className="skeleton h-14 min-w-[180px] flex-1 rounded-2xl" />
+    <div className="tile col-span-full grid gap-4 p-4 sm:grid-cols-[minmax(240px,340px)_1fr] sm:p-5">
+      <div className="grid grid-cols-2 gap-2.5">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-[78px] rounded-2xl" />)}</div>
+      <div className="skeleton h-[140px] rounded-2xl max-sm:hidden" />
     </div>
   );
 }
 
+/** a picture across the whole top of the card, then the name, the figure, the bar */
 function SkeletonSmall() {
-  const [{ ember }] = useAppearance();
-  // the Ember look: a picture across the whole top of the card, then the name, the figure, the bar
-  if (ember) {
-    return (
-      <div className="tile flex min-h-[300px] flex-col gap-3 overflow-hidden p-0 pb-4">
-        <div className="skeleton h-[136px] rounded-none" />
-        <div className="space-y-2 px-[18px]"><Bar w="70%" h={16} /><Bar w="35%" /></div>
-        <div className="flex items-end gap-2 px-[18px]"><Bar w={64} h={34} className="rounded-lg!" /><Bar w={40} /></div>
-        <div className="px-[18px]"><Bar w="100%" h={8} /></div>
-        <div className="mt-auto flex justify-between px-[18px]"><Bar w="45%" /><Bar w="18%" /></div>
-      </div>
-    );
-  }
   return (
-    <div className="tile flex min-h-[270px] flex-col gap-2 p-3 pb-4">
-      <div className="skeleton h-[88px] rounded-ui-lg" />
-      <div className="space-y-2 px-1.5 pt-1"><Bar w="75%" h={15} /><Bar w="40%" /></div>
-      <div className="flex items-end gap-2 px-1.5 pt-1"><Bar w={54} h={30} className="rounded-lg!" /><Bar w={34} /></div>
-      <div className="px-1.5"><Bar w="100%" h={6} /></div>
-      <div className="mt-auto flex justify-between px-1.5"><Bar w="45%" /><Bar w="20%" /></div>
+    <div className="tile flex min-h-[300px] flex-col gap-3 overflow-hidden p-0 pb-4">
+      <div className="skeleton h-[136px] rounded-none" />
+      <div className="space-y-2 px-[18px]"><Bar w="70%" h={16} /><Bar w="35%" /></div>
+      <div className="flex items-end gap-2 px-[18px]"><Bar w={64} h={34} className="rounded-lg!" /><Bar w={40} /></div>
+      <div className="px-[18px]"><Bar w="100%" h={8} /></div>
+      <div className="mt-auto flex justify-between px-[18px]"><Bar w="45%" /><Bar w="18%" /></div>
     </div>
   );
 }
@@ -148143,29 +147717,14 @@ export function TilesSkeleton() {
 
 export function ListSkeleton() {
   useI18n();
-  const [{ ember }] = useAppearance();
-  if (ember) {
-    return (
-      <div className="space-y-2" aria-busy="true" aria-label={t('d2.news.loading')}>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="tile flex items-center gap-3 px-4 py-3">
-            <div className="skeleton h-9 w-9 shrink-0 rounded-xl" />
-            <div className="flex-1 space-y-2"><Bar w="45%" h={14} /><Bar w="22%" h={10} /></div>
-            <Bar w={110} h={8} className="max-sm:hidden" />
-            <Bar w={44} h={18} />
-          </div>
-        ))}
-      </div>
-    );
-  }
   return (
-    <div className="panel space-y-0 overflow-hidden p-0" aria-busy="true" aria-label={t('d2.news.loading')}>
+    <div className="space-y-2" aria-busy="true" aria-label={t('d2.news.loading')}>
       {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-0">
-          <Bar w={84} h={24} />
+        <div key={i} className="tile flex items-center gap-3 px-4 py-3">
           <div className="skeleton h-9 w-9 shrink-0 rounded-xl" />
-          <div className="flex-1 space-y-2"><Bar w="50%" h={14} /><Bar w="25%" h={10} /></div>
-          <Bar w={120} h={8} className="max-sm:hidden" />
+          <div className="flex-1 space-y-2"><Bar w="45%" h={14} /><Bar w="22%" h={10} /></div>
+          <Bar w={110} h={8} className="max-sm:hidden" />
+          <Bar w={44} h={18} />
         </div>
       ))}
     </div>
@@ -149754,11 +149313,8 @@ export function shownFields(fields: GameProfile['fields']): ('map' | 'mode' | 'v
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/gameThemes.ts" << '__COREGSM_EOF__'
-/**
- * Ready-made themes: the brand colour and the end of its gradient, and for the game themes also the glow along the
- * page and, for games that ship a cover, a faint picture across the top of every page.
- */
-export interface ThemePreset { id: string; name: string; c1: string; c2: string; game?: string; glow?: string; art?: string }
+/** Ready-made colours of the community: the brand colour and the end of its gradient (pictures, letters, Discord messages). */
+export interface ThemePreset { id: string; name: string; c1: string; c2: string }
 
 export const THEME_PRESETS: ThemePreset[] = [
   { id: 'indigo', name: 'Индиго', c1: '#4f46e5', c2: '#3730a3' },
@@ -149768,34 +149324,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   { id: 'fuchsia', name: 'Фуксия', c1: '#c026d3', c2: '#7e22ce' },
   { id: 'graphite', name: 'Графит', c1: '#475569', c2: '#0f172a' },
 ];
-
-export const GAME_PRESETS: ThemePreset[] = [
-  { id: 'g-vrising', name: 'V Rising: кровавая луна', game: 'vrising', c1: '#c0262d', c2: '#5b0a1f', glow: 'rgb(220 38 38 / 0.28)', art: '/games/covers/vrising.jpg' },
-  { id: 'g-icarus', name: 'Icarus: рассвет', game: 'icarus', c1: '#d97706', c2: '#7c2d12', glow: 'rgb(245 158 11 / 0.26)', art: '/games/covers/icarus.jpg' },
-  // white text on the brand colour must stay >= 4.5:1, so the gold is the dark one
-  { id: 'g-m2o', name: 'Mafia II: ночной порт', game: 'm2o', c1: '#8a6420', c2: '#4a3410', glow: 'rgb(201 162 74 / 0.26)', art: '/games/covers/m2o.jpg' },
-  { id: 'g-rust', name: 'Rust: ржавчина', game: 'rust', c1: '#cd4a1f', c2: '#4a1608', glow: 'rgb(234 88 12 / 0.24)' },
-  { id: 'g-minecraft', name: 'Minecraft: трава', game: 'minecraft', c1: '#3f9b2f', c2: '#1d4d18', glow: 'rgb(74 222 128 / 0.2)' },
-  { id: 'g-cs2', name: 'CS2: тактика', game: 'counterstrike2', c1: '#d69e14', c2: '#253246', glow: 'rgb(234 179 8 / 0.2)' },
-  { id: 'g-palworld', name: 'Palworld: лагуна', game: 'palworld', c1: '#0e9fb8', c2: '#0b4f66', glow: 'rgb(34 211 238 / 0.22)' },
-];
-
-export const presetById = (id: string | undefined | null) => [...THEME_PRESETS, ...GAME_PRESETS].find((p) => p.id === id) ?? null;
-
-/** the extras of a game theme on the page: the glow colour and the picture; other themes take them away */
-export function paintGameTheme(id: string | undefined | null): void {
-  const root = document.documentElement;
-  const p = presetById(id);
-  if (p?.glow) root.style.setProperty('--horizon-b', p.glow);
-  else root.style.removeProperty('--horizon-b');
-  if (p?.art) {
-    root.style.setProperty('--game-art', `url("${p.art}")`);
-    root.dataset.gameArt = '1';
-  } else {
-    root.style.removeProperty('--game-art');
-    delete root.dataset.gameArt;
-  }
-}
 __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src"
   cat > "$APP_DIR/core-frontend/src/games.monogram.test.ts" << '__COREGSM_EOF__'
@@ -150764,17 +150292,6 @@ __COREGSM_EOF__
     background-image: var(--hex); opacity: var(--hex-a);
     -webkit-mask-image: linear-gradient(#000 25%, transparent 88%); mask-image: linear-gradient(#000 25%, transparent 88%);
   }
-  /* a game theme: the game's picture across the top of the page, dimmed into the page colour */
-  html[data-game-art] body {
-    background-image:
-      linear-gradient(180deg, rgb(var(--page) / .78) 0, rgb(var(--page) / .93) 34vh, rgb(var(--page)) 62vh),
-      var(--game-art),
-      radial-gradient(60% 38% at 50% -4%, rgb(var(--brand) / var(--au1)), transparent 100%);
-    background-size: 100% 100vh, 100% auto, 100% 110vh;
-    background-repeat: no-repeat, no-repeat, no-repeat;
-    background-position: top, top center, top;
-  }
-
   ::selection { @apply bg-brand/30; }
   :focus-visible { @apply outline-hidden ring-2 ring-link; }
   /* long words (usernames, addresses) must not stretch the layout. break-word, not anywhere: anywhere also lowers the
@@ -152577,21 +152094,12 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'pf.density.normalHint': 'More air, larger tiles.',
   'pf.density.compact': 'Compact',
   'pf.density.compactHint': 'Tighter spacing: more servers on screen.',
-  'pf.emberAccent.label': 'Ember colour',
+  'pf.emberAccent.label': 'Accent colour',
   'pf.emberAccent.ember': 'Ember',
   'pf.emberAccent.amber': 'Amber',
   'pf.emberAccent.coral': 'Coral',
   'pf.emberAccent.emerald': 'Emerald',
-  'pf.emberAccent.hint': 'The accent of the Ember look: buttons, selection, chart. The contrast of the text is kept.',
-  'pf.accent.label': 'Game accent',
-  'pf.accent.auto': 'Auto',
-  'pf.accent.autoHint': 'The colour of the open server\'s game, or of the community\'s main game.',
-  'pf.accent.vrising': 'V Rising',
-  'pf.accent.vrisingHint': 'Always the purple V Rising accent.',
-  'pf.accent.icarus': 'Icarus',
-  'pf.accent.icarusHint': 'Always the amber Icarus accent.',
-  'pf.accent.brand': 'Brand',
-  'pf.accent.brandHint': 'The community colour from the "Appearance" admin section.',
+  'pf.emberAccent.hint': 'Buttons, selection and the chart. Text contrast is kept.',
   'pf.region.title': 'Language & region',
   'pf.region.desc': 'Applies across the whole panel and is saved to your account.',
   'pf.region.lang': 'Interface language',
@@ -152732,19 +152240,15 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'pf.a11y.map': 'No map in the background',
   'pf.a11y.mapHint': 'The contour lines and server marks behind the page are not drawn. With less motion or data saving the map stands still anyway.',
   'pf.preset.label': 'Ready-made look',
-  'pf.preset.classic': 'Classic',
+  'pf.preset.standard': 'Standard',
   'pf.preset.contrast': 'Contrast',
   'pf.preset.soft': 'Soft',
   'pf.preset.oled': 'OLED',
-  'pf.preset.classicHint': 'The usual look: every switch below is off.',
+  'pf.preset.standardHint': 'All the switches below are off.',
   'pf.preset.contrastHint': 'Large text and stronger borders, easier to read with weak eyesight.',
   'pf.preset.softHint': 'No animations and saving traffic: calmer and lighter for weak devices.',
   'pf.preset.oledHint': 'A pure black page in the dark theme: saves an OLED screen and glares less at night.',
   'pf.preset.customHint': 'A custom mix: the switches below are set one by one.',
-  'pf.preset.ember': 'Ember',
-  'pf.preset.emberHint': 'Graphite and an orange accent instead of violet, firmer shapes, denser cards. The new look in trial mode.',
-  'pf.a11y.ember': 'Ember look',
-  'pf.a11y.emberHint': 'Graphite and an orange accent, firmer shapes.',
   'pf.a11y.oled': 'Black background (OLED)',
   'pf.a11y.oledHint': 'In the dark theme the page is pure black and the cards are darker.',
   'hdr.motionOff': 'Turn animations off',
@@ -152901,10 +152405,7 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'srv.new.allNews': 'All news →',
   'srv.new.news': 'News',
   'srv.new.untitled': 'Untitled',
-  'srv.new.noNews': 'No news yet',
   'srv.new.maint': 'Maintenance',
-  'srv.new.noMaint': 'No planned maintenance',
-  'srv.new.quiet': 'All quiet: no news, no planned maintenance',
   'srv.new.until': 'in progress, until {time}',
   'srv.new.from': '{from} – {to}',
   'srv.new.events': 'Events',
@@ -154397,8 +153898,6 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'spark.avg': 'Average of the day: {n}',
   'spark.h': 'h',
   'spark.min': 'min',
-  'srv.sub.live': 'Players now: {n} · servers online: {s} of {total}',
-  'srv.sub.empty': 'The state of your game servers in real time',
   'nw.today': 'today, {time}',
   'nw.yesterday': 'yesterday, {time}',
   'nw.edit': 'Edit',
@@ -156187,26 +155686,16 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'd2.brand.t.updated': 'Logo updated',
   'd2.brand.t.reset': 'Logo reset',
   'd2.brand.title': 'Branding',
-  'd2.brand.desc': 'The name, colour and logo of your community. They show in the panel, on the sign-in page and in the footer of Discord messages. Changes are saved automatically.',
+  'd2.brand.desc': 'The name and the logo show in the panel and on the sign-in page, the colour in pictures, letters and Discord messages. Changes are saved by themselves.',
   'd2.brand.visitorTheme': 'Theme for visitors',
   'd2.brand.t.theme': 'Default theme saved',
   'd2.brand.dark': 'Dark (game covers look best)',
   'd2.brand.light': 'Light',
   'd2.brand.auto': 'Same as the visitor\'s system',
-  'd2.brand.emberNote': 'The Ember look is on for you: it has its own orange accent, so the colour and the themes below are not visible in the panel. They apply in the classic look and for everyone who uses it.',
-  'd2.brand.look': 'Default look',
-  'd2.brand.look.classic': 'Classic (violet accent)',
-  'd2.brand.look.ember': 'Ember (graphite and orange)',
-  'd2.brand.lookNote': 'Applies to those who have not chosen a look in their profile. The own choice of a person in «Profile → Look» wins.',
-  'd2.brand.t.look': 'Default look saved',
+  'd2.brand.colorNote': 'The colour of the server pictures, the weekly digest, the letters and the Discord messages. The panel itself looks the same for everyone; each person picks an accent in the profile.',
   'd2.brand.themeNote': 'Applies to those who have not chosen a theme with the button in the header.',
-  'd2.brand.theme': 'Theme',
-  'd2.brand.gameThemes': 'Game themes',
-  'd2.brand.gameThemesNote': 'The colour, the page glow and, for V Rising and Icarus, a muted game picture in the header of every page.',
+  'd2.brand.theme': 'Community colour',
   'd2.brand.ownColor': 'Custom colour',
-  'd2.brand.preview': 'How it looks',
-  'd2.brand.tagline': 'Game server monitoring',
-  'd2.brand.button': 'Button',
   'd2.brand.logo': 'Logo',
   'd2.brand.logoNote': 'PNG, JPG or WebP up to 3 MB, a square works best',
   'd2.pl.new': 'new',
@@ -157376,8 +156865,6 @@ const en: Record<keyof typeof ru | keyof typeof ruAdmin, string> = {
   'd2.ef.availability': 'availability',
   'd2.ef.all': 'All events →',
   'd2.ef.count': '{n} event|{n} events',
-  'd2.acc.label': 'Accent by game',
-  'd2.acc.remembered': 'Remembered in this browser.',
   'd2.ep.bot': 'BOT',
   'd2.ep.today': 'Today at {time}',
   'd2.cp.theme.dark': 'Dark theme',
@@ -160210,26 +159697,16 @@ const ruAdmin = {
   'd2.brand.t.updated': 'Логотип обновлён',
   'd2.brand.t.reset': 'Логотип сброшен',
   'd2.brand.title': 'Оформление',
-  'd2.brand.desc': 'Название, цвет и логотип вашего сообщества. Они видны в панели, на странице входа и в подвале сообщений Discord. Изменения сохраняются сами.',
+  'd2.brand.desc': 'Название и логотип видны в панели и на странице входа, цвет — на картинках, в письмах и сообщениях Discord. Изменения сохраняются сами.',
   'd2.brand.visitorTheme': 'Тема для посетителей',
   'd2.brand.t.theme': 'Тема по умолчанию сохранена',
   'd2.brand.dark': 'Тёмная (обложки игр смотрятся лучше всего)',
   'd2.brand.light': 'Светлая',
   'd2.brand.auto': 'Как в системе посетителя',
-  'd2.brand.emberNote': 'Сейчас у вас включён вид Ember: у него свой оранжевый акцент, поэтому цвет и темы ниже в панели не видны. Они действуют в классическом виде и для всех, кто его выбрал.',
-  'd2.brand.look': 'Оформление по умолчанию',
-  'd2.brand.look.classic': 'Классика (фиолетовый акцент)',
-  'd2.brand.look.ember': 'Ember (графит и оранжевый)',
-  'd2.brand.lookNote': 'Действует для тех, кто сам не выбирал оформление в профиле. Выбор человека в «Профиль → Оформление» важнее.',
-  'd2.brand.t.look': 'Оформление по умолчанию сохранено',
+  'd2.brand.colorNote': 'Цвет для картинок серверов, еженедельной сводки, писем и сообщений Discord. Сама панель оформлена одинаково для всех, акцент каждый выбирает в своём профиле.',
   'd2.brand.themeNote': 'Действует для тех, кто сам не выбирал тему кнопкой в шапке.',
-  'd2.brand.theme': 'Тема',
-  'd2.brand.gameThemes': 'Темы игр',
-  'd2.brand.gameThemesNote': 'Цвет, свечение страницы и, для V Rising и Icarus, приглушённая картинка игры в шапке каждой страницы.',
+  'd2.brand.theme': 'Цвет сообщества',
   'd2.brand.ownColor': 'Свой цвет',
-  'd2.brand.preview': 'Как это выглядит',
-  'd2.brand.tagline': 'Мониторинг игровых серверов',
-  'd2.brand.button': 'Кнопка',
   'd2.brand.logo': 'Логотип',
   'd2.brand.logoNote': 'PNG, JPG или WebP до 3 МБ, лучше квадрат',
   'd2.mt.defName': 'Технические работы',
@@ -161386,21 +160863,12 @@ const ru = {
   'pf.density.normalHint': 'Больше воздуха, крупные плитки.',
   'pf.density.compact': 'Компактная',
   'pf.density.compactHint': 'Меньше отступов: больше серверов на экране.',
-  'pf.emberAccent.label': 'Цвет Ember',
+  'pf.emberAccent.label': 'Цвет акцента',
   'pf.emberAccent.ember': 'Уголёк',
   'pf.emberAccent.amber': 'Янтарь',
   'pf.emberAccent.coral': 'Коралл',
   'pf.emberAccent.emerald': 'Изумруд',
-  'pf.emberAccent.hint': 'Акцент вида Ember: кнопки, выделение, график. Контраст текста сохраняется.',
-  'pf.accent.label': 'Акцент по игре',
-  'pf.accent.auto': 'Авто',
-  'pf.accent.autoHint': 'Цвет игры открытого сервера или основной игры сообщества.',
-  'pf.accent.vrising': 'V Rising',
-  'pf.accent.vrisingHint': 'Всегда фиолетовый акцент V Rising.',
-  'pf.accent.icarus': 'Icarus',
-  'pf.accent.icarusHint': 'Всегда янтарный акцент Icarus.',
-  'pf.accent.brand': 'По бренду',
-  'pf.accent.brandHint': 'Цвет сообщества из раздела «Оформление».',
+  'pf.emberAccent.hint': 'Кнопки, выделение и график. Контраст текста сохраняется.',
   'pf.region.title': 'Язык и регион',
   'pf.region.desc': 'Применяется во всей панели и сохраняется в аккаунте.',
   'pf.region.lang': 'Язык интерфейса',
@@ -161541,19 +161009,15 @@ const ru = {
   'pf.a11y.map': 'Убрать карту на фоне',
   'pf.a11y.mapHint': 'Линии рельефа и метки серверов за страницей больше не рисуются. При «Меньше движения» и экономии данных карта и так неподвижна.',
   'pf.preset.label': 'Готовый вид',
-  'pf.preset.classic': 'Классика',
+  'pf.preset.standard': 'Обычный',
   'pf.preset.contrast': 'Контраст',
   'pf.preset.soft': 'Мягкая',
   'pf.preset.oled': 'OLED',
-  'pf.preset.classicHint': 'Обычный вид панели: все переключатели ниже выключены.',
+  'pf.preset.standardHint': 'Все переключатели ниже выключены.',
   'pf.preset.contrastHint': 'Крупный текст и усиленные границы, лучше читается при плохом зрении.',
   'pf.preset.softHint': 'Без анимаций и с экономией трафика: спокойнее и легче для слабых устройств.',
   'pf.preset.oledHint': 'Чисто чёрный фон в тёмной теме: экономит экран OLED и меньше слепит ночью.',
   'pf.preset.customHint': 'Свой набор: переключатели ниже настроены по отдельности.',
-  'pf.preset.ember': 'Ember',
-  'pf.preset.emberHint': 'Графит и оранжевый акцент вместо фиолетового, строже формы, плотнее карточки. Новое оформление в пробном режиме.',
-  'pf.a11y.ember': 'Оформление Ember',
-  'pf.a11y.emberHint': 'Графит и оранжевый акцент, строже формы.',
   'pf.a11y.oled': 'Чёрный фон (OLED)',
   'pf.a11y.oledHint': 'В тёмной теме страница чисто чёрная, карточки темнее.',
   'hdr.motionOff': 'Выключить анимации',
@@ -161701,10 +161165,7 @@ const ru = {
   'srv.new.allNews': 'Все новости →',
   'srv.new.news': 'Новости',
   'srv.new.untitled': 'Без заголовка',
-  'srv.new.noNews': 'Новостей пока нет',
   'srv.new.maint': 'Обслуживание',
-  'srv.new.noMaint': 'Работ не запланировано',
-  'srv.new.quiet': 'Тихо: новостей нет, работ не запланировано',
   'srv.new.until': 'идёт, до {time}',
   'srv.new.from': '{from} – {to}',
   'srv.new.events': 'События',
@@ -162137,8 +161598,6 @@ const ru = {
   'spark.avg': 'Среднее за сутки: {n}',
   'spark.h': 'ч',
   'spark.min': 'мин',
-  'srv.sub.live': 'Игроков сейчас: {n} · серверов онлайн: {s} из {total}',
-  'srv.sub.empty': 'Состояние ваших игровых серверов в реальном времени',
   'nw.today': 'сегодня, {time}',
   'nw.yesterday': 'вчера, {time}',
   'nw.edit': 'Изменить',
@@ -163232,8 +162691,6 @@ const ru = {
   'd2.ef.availability': 'доступность',
   'd2.ef.all': 'Все события →',
   'd2.ef.count': '{n} событие|{n} события|{n} событий',
-  'd2.acc.label': 'Акцент по игре',
-  'd2.acc.remembered': 'Запоминается в этом браузере.',
   'd2.cp.theme.dark': 'Тёмная тема',
   'd2.cp.theme.light': 'Светлая тема',
   'd2.cp.theme.auto': 'Тема как в системе',
@@ -163288,8 +162745,8 @@ import React from 'react';
 import { keepInstallPrompt } from './installPrompt';
 import ReactDOM from 'react-dom/client';
 // variable Manrope (the Ember look): Latin and Cyrillic subsets, one file per subset covers weights 200-800 (font-black maps to 800).
-// Loaded with the main styles, not after the script has run: the rules only name the files, a font is fetched when text uses it, so the
-// classic look pays for a few kilobytes of CSS and the Ember look gets its typeface with the first paint instead of swapping to it a second later
+// Loaded with the main styles, not after the script has run: the rules only name the files, a font is fetched when text uses it, and the
+// typeface arrives with the first paint instead of swapping in a second later
 import '@fontsource-variable/manrope/wght.css';
 import '@fontsource-variable/golos-text/wght.css';
 // the wide face of the news headlines (Cyrillic)
@@ -175389,7 +174846,6 @@ import { rememberPaletteRecent, rememberServer } from '../ui/recent';
 import { haptic } from '../ui/haptic';
 import PlayersBars from '../components/server/PlayersBars';
 import ChartTable, { bucketFor, bucketRows } from '../components/ChartTable';
-import { useAppearance } from '../appearance';
 import { setPageTitleDetail } from '../pageTitle';
 import ServerReviews from '../components/server/Reviews';
 import { eventFacts, whenShort, type EventKind } from '../components/server/serverLogic';
@@ -175421,7 +174877,7 @@ import PinnedNotice, { type ServerNotice } from '../components/server/Notice';
 import ServerNews from '../components/server/ServerNews';
 import MoreMenu, { type MoreItem } from '../components/server/MoreMenu';
 import { gameAccent, isFullNow, offlineSince } from '../components/server/serverLogic';
-import { calmSeriesColor, useCoverAccent } from '../components/server/coverAccent';
+import { useCoverAccent } from '../components/server/coverAccent';
 import { nextUsualPeak } from '../components/servers/heroLogic';
 import ServerTabs, { TAB_LIST, panelDomId, tabDomId } from '../components/server/ServerTabs';
 import { AddrCopy } from '../components/servers/serverUi';
@@ -175623,8 +175079,6 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
     return () => io.disconnect();
   });
   const [prefs] = useState(readPrefs);
-  const [look] = useAppearance();
-  const ember = look.ember;
   const [hours, setHours] = useState(prefs.hours);
   const [series, setSeries] = useState<Series>(prefs.series);
   useEffect(() => {
@@ -175863,10 +175317,10 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
   // a server that is down: instead of a chart of zeros, since when and why plus the availability strip
   const down = !s.online && s.hasStatus;
   const outage = down ? offlineSince(events, points) : null;
-  const chartEl = (withSeries: boolean) => ember && !withSeries ? (
+  const chartEl = (withSeries: boolean) => !withSeries ? (
     <PlayersBars points={points} hours={data.hours} max={s.maxPlayers} now={nowTs} baseline={data.baseline ?? null} />
   ) : (
-    <HistoryChart points={points} hours={data.hours} events={events} title={s.name} game={gameLabel(s.game)} max={s.maxPlayers} color={series === 'ping' ? 'rgb(var(--link))' : ember ? 'rgb(var(--brand-2))' : calmSeriesColor(accent)} series={withSeries ? series : 'players'} loading={chartLoading} baseline={data.baseline ?? null} />
+    <HistoryChart points={points} hours={data.hours} events={events} title={s.name} game={gameLabel(s.game)} max={s.maxPlayers} color={series === 'ping' ? 'rgb(var(--link))' : 'rgb(var(--brand-2))'} series={withSeries ? series : 'players'} loading={chartLoading} baseline={data.baseline ?? null} />
   );
   const chartTile = (i: number, withSeries: boolean, span = 'lg:col-span-12') => (
     <SectionCard
@@ -175966,7 +175420,7 @@ function ServerDetailView({ id, tab }: { id: number; tab: TabId }) {
           </SectionCard>
           {chartTile(1, false, 'lg:col-span-12')}
           <SectionCard id="ov-players" state={sections} className="lg:col-span-12" style={stagger(3)} title={<span className="inline-flex items-center whitespace-nowrap">{t('d2.pl.inGame2')}{playerCountBadge}</span>}>
-            <PlayersList {...playersProps} limit={ember ? 12 : 8} moreHref={tabHref(id, 'players')} />
+            <PlayersList {...playersProps} limit={12} moreHref={tabHref(id, 'players')} />
           </SectionCard>
           {/* what happened and what players say: below the main things, side by side */}
           <SectionCard id="ov-events" state={sections} className={`lg:col-span-7 ${events.length === 0 ? 'max-lg:hidden' : ''}`} style={stagger(3)} title={t('d2.sd.recent')}>
@@ -176430,7 +175884,6 @@ __COREGSM_EOF__
   cat > "$APP_DIR/core-frontend/src/pages/Servers.tsx" << '__COREGSM_EOF__'
 import { useLive } from '../ui/live';
 import { haptic } from '../ui/haptic';
-import { useAppearance } from '../appearance';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { lonelyTile, useGridColumns } from '../components/servers/gridLogic';
 import { pickHeroBy, readHeroMode, saveHeroMode, type HeroMode } from '../components/servers/heroLogic';
@@ -176589,8 +176042,6 @@ function ServerList() {
   useI18n();
   const phone = useIsPhone();
   const { me, isAdmin } = useAuth();
-  const [look] = useAppearance();
-  const ember = look.ember;
   const [favs, setFavs] = useState<number[]>([]);
   const [favsLoaded, setFavsLoaded] = useState(false);
   const [filterPicked, setFilterPicked] = useState(false);
@@ -176703,10 +176154,9 @@ function ServerList() {
   const orderIdx = (id: number) => { const i = myOrder.indexOf(id); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   const rest = sorted.filter((s) => s.id !== hero?.id).sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)) || orderIdx(a.id) - orderIdx(b.id) || Number(a.online && a.players === 0) - Number(b.online && b.players === 0) || b.players - a.players);
   // Ember: the favourites are pinned above the rest, each group with its own heading
-  const pinFavs = ember && !!me && rest.some((s) => favs.includes(s.id)) && rest.some((s) => !favs.includes(s.id));
+  const pinFavs = !!me && rest.some((s) => favs.includes(s.id)) && rest.some((s) => !favs.includes(s.id));
   const pinned = pinFavs ? [...rest].sort((a, b) => Number(favs.includes(b.id)) - Number(favs.includes(a.id))) : rest;
   const offlineCount = servers.filter((s) => !s.online).length;
-  const liveLine = servers.length ? t('srv.sub.live', { n: online.reduce((a, s) => a + s.players, 0), s: online.length, total: servers.length }) : t('srv.sub.empty');
   const favCount = servers.filter((s) => favs.includes(s.id)).length;
   // a filter other than "all" turns the bento into a plain grid of the matching servers
   const effFilter: Filter = filter === 'fav' && !me ? 'all' : filter;
@@ -176804,8 +176254,8 @@ function ServerList() {
   return (
     <div className="space-y-5">
       <header className="home-head">
-        <h1>{ember && me ? greeting(me.username) : t('nav.servers')}</h1>
-        <p className="home-head-sub">{ember ? today() : me ? `${greeting(me.username)}. ${liveLine}` : liveLine}</p>
+        <h1>{me ? greeting(me.username) : t('nav.servers')}</h1>
+        <p className="home-head-sub">{today()}</p>
         <span className="srv-head-actions">
           <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} staleAfter={90_000} />
           <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} {...(canSelect && !selOn ? { onSelect: () => setSelecting(true) } : {})} />
@@ -177876,7 +177326,6 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages"
   cat > "$APP_DIR/core-frontend/src/pages/UiKit.tsx" << '__COREGSM_EOF__'
 import { useState, type ReactNode } from 'react';
-import { AccentPicker } from '../components/AccentPicker';
 import { BtnSpinner } from '../components/Button';
 import { SplitButton } from '../components/SplitButton';
 import { Gauge } from '../components/Gauge';
@@ -177917,7 +177366,7 @@ const DESIGN_LOG = {
 };
 const PALETTE_TEXT = {
   title: 'Палитра',
-  note: 'Цвета панели по именам токенов: в светлой и тёмной теме, в классике и в Ember (вид выбирается в профиле). Цвет текста и фона берётся из токена, не из HEX.',
+  note: 'Цвета панели по именам токенов: в светлой и тёмной теме. Цвет текста и фона берётся из токена, не из HEX.',
   surfaces: 'Поверхности и линии',
   tones: 'Акцент и состояния',
 };
@@ -178228,7 +177677,6 @@ export default function UiKitPage() {
           <button type="button" className="chip-filter on">Фильтр включён</button>
           <button type="button" className="chip-filter">Фильтр</button>
         </Row>
-        <AccentPicker />
       </Block>
 
       <Block title="Карточки и панели">
@@ -179583,26 +179031,20 @@ __COREGSM_EOF__
   mkdir -p "$APP_DIR/core-frontend/src/pages/settings"
   cat > "$APP_DIR/core-frontend/src/pages/settings/BrandCard.tsx" << '__COREGSM_EOF__'
 /** Settings → Branding: community name, accent colours, theme presets and logo. */
-import { GAME_PRESETS, THEME_PRESETS, type ThemePreset } from '../../gameThemes';
+import { THEME_PRESETS, type ThemePreset } from '../../gameThemes';
 import '../../styles/admin.css';
-import { useEffect, useRef, useState } from 'react';
-import { onAccentChange, paintBrand } from '../../accent';
+import { useState } from 'react';
 import { api, getToken } from '../../api';
 import { useAuth } from '../../auth';
 import { parseHex } from '../../colors';
-import { AccentPicker } from '../../components/AccentPicker';
-import { ErrorLine, FieldError, GameAvatar, IconCheck, Logo, SaveBadge, Section, TextField, toast, useAutosave, errText } from '../../ui';
+import { ErrorLine, FieldError, Logo, SaveBadge, Section, TextField, toast, useAutosave, errText } from '../../ui';
 import { useSaveBar, useSaveBarActive } from '../../saveBar';
 import { errorText } from '../../apiErrors';
 import { t, useI18n } from '../../i18n';
-import { useAppearance } from '../../appearance';
-
-
 
 /** название, цвет и логотип сообщества: изменения сохраняются сами */
 export function BrandCard() {
   useI18n();
-  const [{ ember }] = useAppearance();
   const { access, reload } = useAuth();
   const b = access.brand;
   const [name, setName] = useState(b.name);
@@ -179612,25 +179054,9 @@ export function BrandCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const swatches = ['#4f46e5', '#7c3aed', '#db2777', '#e11d48', '#ea580c', '#16a34a', '#0891b2', '#2563eb'];
-  const savedRef = useRef(b);
-  savedRef.current = b;
 
   const pickColor = (c: string) => { setColor(c); setColor2(''); setPreset(''); };
   const pickPreset = (p: ThemePreset) => { setColor(p.c1); setColor2(p.c2); setPreset(p.id); };
-
-  // live preview of the chosen colours across the whole panel (a game accent chosen in «Внешний вид» still wins, see accent.ts)
-  useEffect(() => {
-    paintBrand(color, color2 || undefined);
-    const root = document.documentElement;
-    const mo = new MutationObserver(() => paintBrand(color, color2 || undefined));
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    const off = onAccentChange(() => paintBrand(color, color2 || undefined));
-    return () => {
-      mo.disconnect();
-      off();
-      paintBrand(savedRef.current.color, savedRef.current.color2 || undefined);
-    };
-  }, [color, color2]);
 
   // name and colours are saved as you go: on a pause, on leaving the name field, on picking a colour
   const form = { name, color, color2, preset };
@@ -179693,23 +179119,6 @@ export function BrandCard() {
         </select>
         <p className="mt-1 text-sm font-semibold text-mute">{t('d2.brand.themeNote')}</p>
       </div>
-      <div>
-        <label htmlFor="brand-look" className="label">{t('d2.brand.look')}</label>
-        <select
-          id="brand-look"
-          className="input"
-          value={b.look ?? 'classic'}
-          onChange={(e) => {
-            void api('/branding/look', 'PUT', { look: e.target.value })
-              .then(() => { toast(t('d2.brand.t.look')); return reload(); })
-              .catch((err: Error) => toast(err.message, 'err'));
-          }}
-        >
-          <option value="classic">{t('d2.brand.look.classic')}</option>
-          <option value="ember">{t('d2.brand.look.ember')}</option>
-        </select>
-        <p className="mt-1 text-sm font-semibold text-mute">{t('d2.brand.lookNote')}</p>
-      </div>
       <TextField
         id="brand-name"
         label={t('d2.sf.name')}
@@ -179722,7 +179131,7 @@ export function BrandCard() {
       />
       <div>
         <span className="label">{t('d2.brand.theme')}</span>
-        {ember && <p className="mb-2 text-sm font-semibold text-mute">{t('d2.brand.emberNote')}</p>}
+        <p className="mb-2 text-sm font-semibold text-mute">{t('d2.brand.colorNote')}</p>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {THEME_PRESETS.map((p) => {
             const on = preset === p.id;
@@ -179736,23 +179145,6 @@ export function BrandCard() {
         </div>
       </div>
       <div>
-        <span className="label">{t('d2.brand.gameThemes')}</span>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {GAME_PRESETS.map((p) => {
-            const on = preset === p.id;
-            return (
-              <button type="button" key={p.id} onClick={() => pickPreset(p)} aria-pressed={on} className={`gt-card ${on ? 'is-on' : ''}`}>
-                <span className="gt-art" style={{ backgroundImage: `${p.art ? `linear-gradient(135deg, ${p.c1}cc, ${p.c2}ee), url("${p.art.replace('.jpg', '@s.jpg')}")` : `linear-gradient(135deg, ${p.c1}, ${p.c2})`}` }}>
-                  <GameAvatar game={p.game!} size={30} glass />
-                </span>
-                <span className="mt-1.5 block px-0.5 text-sm font-extrabold">{p.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-1.5 text-sm font-semibold text-mute">{t('d2.brand.gameThemesNote')}</p>
-      </div>
-      <div>
         <span className="label">{t('d2.brand.ownColor')}</span>
         <div className="flex flex-wrap items-center gap-2">
           {swatches.map((c) => (
@@ -179761,22 +179153,6 @@ export function BrandCard() {
           <input type="color" value={parseHex(color) ? color : '#4f46e5'} onChange={(e) => pickColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded-ui-sm border border-line bg-card" aria-label={t('d2.brand.ownColor')} />
         </div>
         <FieldError id="brand-color-err" text={colorError} />
-      </div>
-      <div>
-        <span className="label">{t('d2.brand.preview')}</span>
-        <div className="flex flex-wrap items-center gap-4 rounded-ui-lg border border-line bg-soft p-4">
-          <Logo size={44} />
-          <div className="min-w-0">
-            <div className="truncate text-base font-black">{name.trim() || 'CoreGSM'}</div>
-            <div className="text-sm font-semibold text-mute">{t('d2.brand.tagline')}</div>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="btn pointer-events-none" aria-hidden>{t('d2.brand.button')}</span>
-            <span className="grid h-9 w-9 place-items-center rounded-ui-md bg-linear-to-br from-brand to-brand-2 text-white shadow-1" aria-hidden>
-              <IconCheck size={18} />
-            </span>
-          </div>
-        </div>
       </div>
       <div>
         <span className="label">{t('d2.brand.logo')}</span>
@@ -179791,9 +179167,6 @@ export function BrandCard() {
         </div>
       </div>
       <ErrorLine text={error} />
-      <div className="border-t border-line pt-4">
-        <AccentPicker />
-      </div>
     </Section>
   );
 }
@@ -181882,10 +181255,6 @@ __COREGSM_EOF__
 .rp-day.is-on { color: #fff; background: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--brand-2))); box-shadow: 0 4px 12px -6px rgb(var(--brand) / .8); }
 
 /* branding: the game theme cards */
-.gt-card { border-radius: var(--r-lg, 20px); border: 1px solid rgb(var(--line)); background: rgb(var(--card)); padding: 8px; text-align: left; transition: box-shadow .15s ease; }
-.gt-card:hover { box-shadow: var(--shadow-1); }
-.gt-card.is-on { border-color: transparent; box-shadow: 0 0 0 2px rgb(var(--card)), 0 0 0 4px rgb(var(--ink)); }
-.gt-art { display: flex; align-items: flex-end; height: 64px; padding: 8px; border-radius: var(--r-md); background-size: cover; background-position: center; }
 
 /* ---------- servers table, search, bulk bar, sidebar progress ---------- */
 .adm-table { width: 100%; border-collapse: collapse; }
@@ -183822,7 +183191,6 @@ __COREGSM_EOF__
 /* the open section of the side column: no underline of the old header */
 :root[data-ember='1'] .hdr-nav .seg-item::after { display: none; }
 
-:root[data-ember='1'] .pulse-wrap { display: grid; gap: 12px; }
 
 /* an offline server in the community list is dimmed, but the words «не в сети» keep their colour and contrast */
 :root[data-ember='1'] .cm-srv.is-off { opacity: 1; }
@@ -186009,7 +185377,6 @@ body {
   background-repeat: no-repeat;
   background-position: top, top, 0 58%, 100% 100%;
 }
-html[data-game-art] body { background-position: top, top center, top; background-size: 100% 100vh, 100% auto, 100% 110vh; }
 
 /* ---------- 4. lists come in one after another ---------- */
 .stagger > * { animation: tile-in .45s cubic-bezier(.2, .8, .2, 1) both; }
@@ -186921,7 +186288,6 @@ __COREGSM_EOF__
 .srv-new-chev { display: grid; place-items: center; color: rgb(var(--mute)); transition: transform .2s ease; }
 .srv-new-chev.open { transform: rotate(180deg); }
 .srv-new-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 10px 12px; }
-.srv-new-quiet { margin: 0; padding: 2px 14px 14px; font-size: var(--fs-md); font-weight: 600; color: rgb(var(--mute)); }
 .srv-new-h { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--mute)); }
 .srv-new-news { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--r-lg); background: rgb(var(--soft) / .7); transition: background-color .15s ease; }
 .srv-new-news:hover { background: rgb(var(--soft)); }
@@ -187036,10 +186402,6 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-addr-copy:hover svg, .srv-addr-copy:focus-visible svg { opacity: .8; }
 @media (hover: none) { .srv-addr-copy svg { opacity: .55; } }
 /* 12: «What's new» with nothing new is one quiet line */
-.srv-new-compact { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
-.srv-new-compact h2 { flex: none; }
-.srv-new-compact .srv-new-quiet { padding: 0 14px 0 0; flex: 1 1 14rem; min-width: 0; }
-.srv-new-compact .srv-new-head { width: auto; gap: 14px; }
 /* 13: the loading card has the shape of the hero: figures on the left, the curve on the right */
 @media (min-width: 900px) { .srv-hero-skel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 32px; } .srv-hero-skel > .skel-chart { grid-column: 2; grid-row: 1 / span 4; min-height: 190px; } }
 /* 5: the status and the admin link of the heading sit together */
@@ -187167,7 +186529,6 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-hero .spark-axis { background: none; padding: 0 2px; color: rgb(255 255 255 / .7); }
 
 /* ---------- calmer main page: one alert row, a neutral strip, quiet tiles ---------- */
-.pulse-wrap { display: grid; gap: 8px; }
 .pulse-alert { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px 6px 8px; border-radius: var(--r-lg); color: inherit; text-decoration: none; background: rgb(var(--card)); box-shadow: inset 0 0 0 1px rgb(var(--bad) / .4); transition: box-shadow .15s ease; }
 .pulse-alert-warn { box-shadow: inset 0 0 0 1px rgb(var(--warn) / .45); }
 .pulse-alert:hover { box-shadow: inset 0 0 0 1px rgb(var(--bad) / .7); }
@@ -187811,7 +187172,6 @@ html[data-shapes='1'] .adm-grp-head i, html[data-shapes='1'] .srv-mini-dot { bor
 
 /* the map of the land behind the page (components/MapBackground): under everything, over the page colour and its light */
 .map-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
-html[data-game-art] .map-bg { opacity: .35; }
 @media print { .map-bg { display: none; } }
 
 /* ================= the home page: more servers on the first screen ================= */
@@ -188297,7 +187657,7 @@ const FLOATERS: { icon: string; x: string; y: string; s: string; r: string; d: s
   { icon: 'leaf', x: '68%', y: '30%', s: '40px', r: '-8deg', d: '26s' },
 ];
 
-/** the Ember look: the covers of the games of the community, blurred and faint, behind the card */
+/** the covers of the games of the community, blurred and faint, behind the card */
 function AuthMosaic() {
   const [covers, setCovers] = useState<string[]>([]);
   useEffect(() => {
@@ -188630,7 +187990,6 @@ import { promptDialog } from '../confirm';
 import { gameIconPath } from '../gameIcons';
 import { GAME_IMAGE, gameAbbr, gameGradient } from '../games';
 import { t, useI18n } from '../i18n';
-import { useAppearance } from '../appearance';
 import { IconClose, IconCopy } from '../icons';
 import { Burst } from './motion';
 import { noAutofill } from './noAutofill';
@@ -188895,11 +188254,9 @@ export function CopyButton({ text, label: labelProp, className = '', tone = 'sof
 /** The CoreGSM mark (a "C" whose three lights use the status colours). Source art lives in public/. */
 export function Logo({ size = 32, alt }: { size?: number; alt?: string }) {
   const { brand } = useAuth().access;
-  // the Ember look has its own colour of the mark (the community's own logo stays as it is)
-  const [{ ember }] = useAppearance();
   return (
     <img
-      src={brand.hasLogo ? `/api/branding/logo?v=${brand.logoV}` : ember ? '/logo-ember.svg' : '/logo-128.png'}
+      src={brand.hasLogo ? `/api/branding/logo?v=${brand.logoV}` : '/logo.svg'}
       width={size}
       height={size}
       // pass alt="" when the name is written next to the logo; alone it is described by the community name
@@ -189975,14 +189332,14 @@ const listeners = new Set<(r: Route) => void>();
 let now: Route | null = null;
 
 /**
- * The Ember look on a wide screen changes a page inside a View Transition: the old page fades up, the new one rises, and the
- * avatar of a server travels between its card and its page. Not on a phone and not in the classic look: there the glass header
+ * A wide screen changes a page inside a View Transition: the old page fades up, the new one rises, and the
+ * avatar of a server travels between its card and its page. Not on a phone: there the glass header
  * and the bottom bar (backdrop-filter) were captured as separate layers and flashed as a black rectangle.
  */
 const wantsTransition = () => {
   if (typeof document === 'undefined') return false;
   const root = document.documentElement;
-  return root.dataset.ember === '1' && !root.hasAttribute('data-lite') && window.matchMedia?.('(min-width: 1100px)').matches === true;
+  return !root.hasAttribute('data-lite') && window.matchMedia?.('(min-width: 1100px)').matches === true;
 };
 const VT_AVATAR = 'srv-avatar';
 /** the server whose avatar travels: the one opened (list -> page) or the one left (page -> list) */
@@ -190128,12 +189485,10 @@ export function rgbTokenToHex(token: string): string | null {
 }
 
 /**
- * The browser bar of a phone (and the title bar of an installed panel) takes the colour of the page of the current
- * theme. While a game accent paints the page, accent.ts owns the colour and this leaves it alone.
+ * The browser bar of a phone (and the title bar of an installed panel) takes the colour of the page of the current theme.
  */
 function syncBarColor() {
   const root = document.documentElement;
-  if (root.hasAttribute('data-game-art')) return;
   const hex = rgbTokenToHex(getComputedStyle(root).getPropertyValue('--page'));
   if (hex) document.querySelector('meta[name=theme-color]')?.setAttribute('content', hex);
 }

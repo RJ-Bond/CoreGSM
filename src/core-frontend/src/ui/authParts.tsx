@@ -24,7 +24,7 @@ const FLOATERS: { icon: string; x: string; y: string; s: string; r: string; d: s
   { icon: 'leaf', x: '68%', y: '30%', s: '40px', r: '-8deg', d: '26s' },
 ];
 
-/** the Ember look: the covers of the games of the community, blurred and faint, behind the card */
+/** the covers of the games of the community, blurred and faint, behind the card */
 function AuthMosaic() {
   const [covers, setCovers] = useState<string[]>([]);
   useEffect(() => {

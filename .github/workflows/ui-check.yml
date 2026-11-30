@@ -32,28 +32,23 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --prefix src/core-backend
           npm ci --no-audit --no-fund --prefix src/core-frontend
-      - name: Shoot the pages
-        run: node tools/shots/run.mjs --pages=all --viewports=phone,desktop --themes=dark,light --out=shots-out
-      - name: The pictures of the last good run on main (what the Ember look is compared with)
+      - name: The pictures of the last good run on main (what the pages are compared with)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           id=$(gh run list --workflow ui-check --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -n "$id" ]; then gh run download "$id" -n ember-pictures -D baseline-ember || true; fi
-      - name: Shoot the main pages in the Ember look
-        run: SHOTS_LOOK=ember node tools/shots/run.mjs --pages=servers,servers-list,server,news,status,community,login,profile,ui-kit,admin-start,admin-servers --viewports=phone,desktop --themes=dark,light --compare=baseline-ember --out=shots-out-ember
-      - name: Keep the pictures of the Ember look
+          if [ -n "$id" ]; then gh run download "$id" -n ui-pictures -D baseline || true; fi
+      - name: Shoot the pages
+        run: node tools/shots/run.mjs --pages=all --viewports=phone,desktop --themes=dark,light --compare=baseline --out=shots-out
+      - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ember-pictures
-          path: shots-out-ember/**/*.png
+          name: ui-pictures
+          path: shots-out/**/*.png
           retention-days: 14
           if-no-files-found: ignore
-      - name: Show the report of the Ember look
-        if: always()
-        run: cat shots-out-ember/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Show the report
         if: always()
         run: cat shots-out/report.md >> "$GITHUB_STEP_SUMMARY" || true

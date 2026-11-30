@@ -42,12 +42,10 @@ export function rgbTokenToHex(token: string): string | null {
 }
 
 /**
- * The browser bar of a phone (and the title bar of an installed panel) takes the colour of the page of the current
- * theme. While a game accent paints the page, accent.ts owns the colour and this leaves it alone.
+ * The browser bar of a phone (and the title bar of an installed panel) takes the colour of the page of the current theme.
  */
 function syncBarColor() {
   const root = document.documentElement;
-  if (root.hasAttribute('data-game-art')) return;
   const hex = rgbTokenToHex(getComputedStyle(root).getPropertyValue('--page'));
   if (hex) document.querySelector('meta[name=theme-color]')?.setAttribute('content', hex);
 }

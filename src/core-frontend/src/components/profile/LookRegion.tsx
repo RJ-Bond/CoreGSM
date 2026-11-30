@@ -1,24 +1,13 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ACCENT_MODES, useAccentMode, type AccentMode } from '../../accent';
 import { PRESET_IDS, PRESETS, presetOf, useAppearance, type Appearance, type PresetId } from '../../appearance';
-import { gameColor } from '../../games';
 import { EMBER_ACCENTS, EMBER_ACCENT_SWATCH, useEmberAccent } from '../../emberAccent';
 import { type Prefs, type TKey, t, updatePrefs, useI18n } from '../../i18n';
 import { fmtDateTime, Section, Switch, toast, useDensity, type Density } from '../../ui';
 
-const ACCENT_TEXT: Record<AccentMode, { label: TKey; hint: TKey }> = {
-  auto: { label: 'pf.accent.auto', hint: 'pf.accent.autoHint' },
-  vrising: { label: 'pf.accent.vrising', hint: 'pf.accent.vrisingHint' },
-  icarus: { label: 'pf.accent.icarus', hint: 'pf.accent.icarusHint' },
-  brand: { label: 'pf.accent.brand', hint: 'pf.accent.brandHint' },
-};
-const swatch: Record<string, string | undefined> = { vrising: gameColor('vrising'), icarus: gameColor('icarus') };
-
-/** «Оформление»: panel density and the game accent (both kept in this browser only) */
+/** «Оформление»: panel density, the accent and the accessibility switches (kept in this browser only) */
 export function AppearanceCard() {
   useI18n();
   const [density, setDensity] = useDensity();
-  const [mode, setMode] = useAccentMode();
   const [look, setLook] = useAppearance();
   const [emberAccent, setEmberAccent] = useEmberAccent();
   const a11y: [keyof Appearance, TKey, TKey][] = [
@@ -29,7 +18,6 @@ export function AppearanceCard() {
     ['shapes', 'pf.a11y.shapes', 'pf.a11y.shapesHint'],
     ['noMap', 'pf.a11y.map', 'pf.a11y.mapHint'],
     ['oled', 'pf.a11y.oled', 'pf.a11y.oledHint'],
-    ['ember', 'pf.a11y.ember', 'pf.a11y.emberHint'],
   ];
   const active = presetOf(look);
   const options: [Density, TKey, TKey][] = [
@@ -57,31 +45,17 @@ export function AppearanceCard() {
         <p className="mt-2 text-sm font-semibold text-mute">{t(options.find((o) => o[0] === density)?.[2] ?? 'pf.density.normalHint')} {t('pf.thisBrowser')}</p>
       </div>
       <div>
-        <span id="accent-label" className="label">{t('pf.accent.label')}</span>
-        <div className="seg flex-wrap" role="group" aria-labelledby="accent-label">
-          {ACCENT_MODES.map((o) => (
-            <button key={o.id} type="button" className="seg-item" aria-pressed={mode === o.id} onClick={() => setMode(o.id)}>
-              {swatch[o.id] && <span className="accent-dot" style={{ '--sw': swatch[o.id] } as CSSProperties} aria-hidden />}
-              {t(ACCENT_TEXT[o.id].label)}
+        <span id="ember-accent-label" className="label">{t('pf.emberAccent.label')}</span>
+        <div className="seg flex-wrap" role="group" aria-labelledby="ember-accent-label">
+          {EMBER_ACCENTS.map((id) => (
+            <button key={id} type="button" className="seg-item" aria-pressed={emberAccent === id} onClick={() => setEmberAccent(id)}>
+              <span className="accent-dot" style={{ '--sw': EMBER_ACCENT_SWATCH[id] } as CSSProperties} aria-hidden />
+              {t(`pf.emberAccent.${id}` as TKey)}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-sm font-semibold text-mute">{t(ACCENT_TEXT[mode].hint)} {t('pf.thisBrowser')}</p>
+        <p className="mt-2 text-sm font-semibold text-mute">{t('pf.emberAccent.hint')} {t('pf.thisBrowser')}</p>
       </div>
-      {look.ember && (
-        <div>
-          <span id="ember-accent-label" className="label">{t('pf.emberAccent.label')}</span>
-          <div className="seg flex-wrap" role="group" aria-labelledby="ember-accent-label">
-            {EMBER_ACCENTS.map((id) => (
-              <button key={id} type="button" className="seg-item" aria-pressed={emberAccent === id} onClick={() => setEmberAccent(id)}>
-                <span className="accent-dot" style={{ '--sw': EMBER_ACCENT_SWATCH[id] } as CSSProperties} aria-hidden />
-                {t(`pf.emberAccent.${id}` as TKey)}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-sm font-semibold text-mute">{t('pf.emberAccent.hint')} {t('pf.thisBrowser')}</p>
-        </div>
-      )}
       <div role="group" aria-labelledby="a11y-label">
         <span id="a11y-label" className="label">{t('pf.a11y.label')}</span>
         <ul className="space-y-1">

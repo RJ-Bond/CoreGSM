@@ -24,7 +24,6 @@ body {
   background-repeat: no-repeat;
   background-position: top, top, 0 58%, 100% 100%;
 }
-html[data-game-art] body { background-position: top, top center, top; background-size: 100% 100vh, 100% auto, 100% 110vh; }
 
 /* ---------- 4. lists come in one after another ---------- */
 .stagger > * { animation: tile-in .45s cubic-bezier(.2, .8, .2, 1) both; }

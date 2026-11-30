@@ -5,8 +5,6 @@ import { t, useI18n } from '../../i18n';
 import { fmtDateTime, fmtTime, usePoll } from '../../ui';
 import { NewsBanner, cardOf } from '../news/PublicFeed';
 import { IconChevronDown } from '../../icons';
-import { useAppearance } from '../../appearance';
-import { StateView } from '../StateView';
 import type { OverviewData } from './overviewLogic';
 
 // v2: folded to one line by default (the block pushed the list down); a choice made since is kept
@@ -114,63 +112,51 @@ export function WhatsNew({ open, onToggle, overview }: { open: boolean; onToggle
     if (open && news?.sentAt && news.sentAt > seen) { markSeen(news.sentAt); const id = setTimeout(() => setSeen(news.sentAt as number), 4000); return () => clearTimeout(id); }
   }, [open, news, seen]);
   const card = news ? cardOf(news) : null;
-  const [{ ember }] = useAppearance();
-  // Ember: a block with nothing in it is not shown; an empty half of it is not shown either
-  if (ember && news === null && maint.length === 0) return null;
+  // a block with nothing in it is not shown; an empty half of it is not shown either
+  if (news === null && maint.length === 0) return null;
   return (
-    <aside className={`panel srv-new ${open && news === null && maint.length === 0 ? 'srv-new-compact' : ''}`} aria-label={t('srv.new.title')}>
+    <aside className="panel srv-new" aria-label={t('srv.new.title')}>
       <h2 className="m-0">
         <button type="button" className="srv-new-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
           <span className="font-black">{t('srv.new.title')}</span>
-          {ember && (news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
+          {(news ? 1 : 0) + maint.length > 0 && <span className="srv-new-count">{(news ? 1 : 0) + maint.length}</span>}
           {fresh && <span className="srv-new-badge">{t('srv.new.fresh')}</span>}
           {/* folded: the last news in one line, the whole of it with a tap */}
           {!open && card && <span className="srv-new-peek">📰 {t('srv.new.peekDate', { title: card.title, date: news?.sentAt ? new Date(news.sentAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '' })}</span>}
           <span aria-hidden className={`srv-new-chev ${open ? 'open' : ''}`}><IconChevronDown /></span>
         </button>
       </h2>
-      {open && news === null && maint.length === 0 && (
-        <p id={bodyId} className="srv-new-quiet">{t('srv.new.quiet')}</p>
-      )}
-      {open && !(news === null && maint.length === 0) && (
+      {open && (
         <div id={bodyId} className="srv-new-body">
-          {!(ember && news === null) && <section>
+          {news !== null && <section>
             <h3 className="srv-new-h">{t('srv.new.news')}</h3>
             {news === undefined ? (
               <div className="skeleton h-16 rounded-2xl" aria-busy="true" />
-            ) : news ? (
-              card && (
-                <NewsBanner c={card}>
-                  <div className="nb-foot">
-                    {newsLink(news) && <a href={newsLink(news)!} target="_blank" rel="noopener noreferrer" className="btn-link btn-xs">{t('srv.new.openLink')}</a>}
-                    <a href="/news" className="btn-link btn-xs ml-auto">{t('srv.new.allNews')}</a>
-                  </div>
-                </NewsBanner>
-              )
-            ) : (
-              <StateView bare compact title={t('srv.new.noNews')} text="" />
+            ) : card && (
+              <NewsBanner c={card}>
+                <div className="nb-foot">
+                  {newsLink(news) && <a href={newsLink(news)!} target="_blank" rel="noopener noreferrer" className="btn-link btn-xs">{t('srv.new.openLink')}</a>}
+                  <a href="/news" className="btn-link btn-xs ml-auto">{t('srv.new.allNews')}</a>
+                </div>
+              </NewsBanner>
             )}
           </section>}
 
-          {!(ember && maint.length === 0) && <section>
+          {maint.length > 0 && <section>
             <h3 className="srv-new-h">{t('srv.new.maint')}</h3>
-            {maint.length === 0 ? (
-              <StateView bare compact title={t('srv.new.noMaint')} text="" />
-            ) : (
-              <ul className="srv-new-list">
-                {maint.map((m) => (
-                  <li key={m.id}>
-                    <span className={`srv-new-dot ${m.active ? 'bg-warn' : 'bg-mute'}`} aria-hidden />
-                    <div className="min-w-0">
-                      <div className="truncate font-extrabold">{m.name}{m.serverName ? ` · ${m.serverName}` : ''}</div>
-                      <div className="text-fs-sm font-bold text-mute">
-                        {m.active ? t('srv.new.until', { time: fmtDateTime(m.endTs) }) : t('srv.new.from', { from: fmtDateTime(m.startTs), to: fmtTime(m.endTs) })}
-                      </div>
+            <ul className="srv-new-list">
+              {maint.map((m) => (
+                <li key={m.id}>
+                  <span className={`srv-new-dot ${m.active ? 'bg-warn' : 'bg-mute'}`} aria-hidden />
+                  <div className="min-w-0">
+                    <div className="truncate font-extrabold">{m.name}{m.serverName ? ` · ${m.serverName}` : ''}</div>
+                    <div className="text-fs-sm font-bold text-mute">
+                      {m.active ? t('srv.new.until', { time: fmtDateTime(m.endTs) }) : t('srv.new.from', { from: fmtDateTime(m.startTs), to: fmtTime(m.endTs) })}
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>}
 
         </div>

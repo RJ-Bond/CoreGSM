@@ -9,7 +9,7 @@ import { useAppearance } from '../appearance';
 import { t, useI18n } from '../i18n';
 import { GameAvatar, UserAvatar } from '../ui';
 import { useRecentServers } from '../ui/recent';
-import { FootAbout, FootBans, FootCommunity, FootNews, FootServers, FootStatus, FootTag } from './FooterIcons';
+import { FootTag } from './FooterIcons';
 import { MenuAdmin, MenuLogout, MenuUser } from './HeaderIcons';
 import '../styles/shell.css';
 
@@ -95,57 +95,25 @@ export function usePanelPulse(enabled: boolean): number {
 /** «1.0.0.50» is shown as «v1.0.0.50»; a short build id (an older install) as it is */
 export const footVersionText = (v: string): string => (/^\d+(\.\d+)+$/.test(v) ? `v${v}` : v);
 
-/** the project of the panel and the changelog of its versions (every version has a section in CHANGELOG.md) */
-export const PROJECT_URL = 'https://github.com/RJ-Bond/CoreGSM';
-export const CHANGELOG_URL = `${PROJECT_URL}/blob/main/CHANGELOG.md`;
-const DEFAULT_BRAND = 'CoreGSM';
+/** the changelog of the versions of the panel (every version has a section in it) */
+export const CHANGELOG_URL = 'https://github.com/RJ-Bond/CoreGSM/blob/main/CHANGELOG.md';
 
-export function AppFooter({ brand, version, compact = false, links = false }: { brand: string; version?: string | null; compact?: boolean; links?: boolean }) {
+export function AppFooter({ brand, version, links = false }: { brand: string; version?: string | null; links?: boolean }) {
   useI18n();
-  if (compact) {
-    return (
-      <footer className="app-foot app-foot-compact">
-        <span className="font-black">{brand}</span>
-        {links && (
-          <nav aria-label={t('nav.sections')}>
-            <a href="/status">{t('nav.status')}</a>
-            <a href="/bans">{t('nav.bans')}</a>
-            <a href="/community">{t('nav.community')}</a>
-            <a href="/about">{t('foot.about')}</a>
-            <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
-          </nav>
-        )}
-        <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
-        {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
-      </footer>
-    );
-  }
   return (
-    <footer className="app-foot">
-      <div className="app-foot-col">
-        {/* a panel that carries its own name is not the project: only the default brand leads to the project page */}
-        {brand === DEFAULT_BRAND
-          ? <a className="text-lg font-black" href={PROJECT_URL} target="_blank" rel="noopener noreferrer" title={t('foot.project')}>{brand}</a>
-          : <span className="text-lg font-black">{brand}</span>}
-        <p className="app-foot-note">{t('foot.tagline')}</p>
-      </div>
-      <div className="app-foot-col">
-        <p className="app-foot-title">{t('nav.sections')}</p>
-        <nav className="app-foot-links" aria-label={t('nav.sections')}>
-          <a href="/servers"><FootServers />{t('nav.servers')}</a>
-          <a href="/news"><FootNews />{t('nav.news')}</a>
-          <a href="/status"><FootStatus />{t('nav.status')}</a>
-          <a href="/community"><FootCommunity />{t('nav.community')}</a>
-          <a href="/bans"><FootBans />{t('nav.bans')}</a>
-          <a href="/about"><FootAbout />{t('foot.about')}</a>
+    <footer className="app-foot app-foot-compact">
+      <span className="font-black">{brand}</span>
+      {links && (
+        <nav aria-label={t('nav.sections')}>
+          <a href="/status">{t('nav.status')}</a>
+          <a href="/bans">{t('nav.bans')}</a>
+          <a href="/community">{t('nav.community')}</a>
+          <a href="/about">{t('foot.about')}</a>
+          <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">{t('foot.api')}</a>
         </nav>
-      </div>
-      <div className="app-foot-col">
-        <p className="app-foot-title">{t('foot.panel')}</p>
-        <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
-        {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
-        {brand === DEFAULT_BRAND && <a href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer">{t('foot.changelog')}</a>}
-      </div>
+      )}
+      <span className="app-foot-status"><i aria-hidden />{t('foot.up')}</span>
+      {version && <a className="app-foot-ver" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer" title={t('foot.version', { v: version })}><FootTag />{footVersionText(version)}</a>}
     </footer>
   );
 }
@@ -196,7 +164,7 @@ export function Crumbs({ items }: { items: [href: string, label: ReactNode, menu
   );
 }
 
-// ---------- the date in the top left corner of the content (the Ember look, wide screens) ----------
+// ---------- the date in the top left corner of the content (wide screens) ----------
 export function TopLine() {
   const { lang } = useI18n();
   const d = new Date();
@@ -204,7 +172,7 @@ export function TopLine() {
   return <div className="emb-topline" aria-hidden>{text.charAt(0).toUpperCase() + text.slice(1)}</div>;
 }
 
-// ---------- the servers opened last: a short list in the side column (the Ember look, wide screens) ----------
+// ---------- the servers opened last: a short list in the side column (wide screens) ----------
 export function RecentServers({ currentId }: { currentId?: number }) {
   useI18n();
   const list = useRecentServers();
@@ -262,7 +230,6 @@ export function ProfileMenu({ me, isStaff, logout, active }: { me: Me; isStaff: 
           {isStaff && <a role="menuitem" className={`${link} pm-ico`} href="/admin"><MenuAdmin />{t('nav.admin')}</a>}
           <div className="pm-sep" role="separator" />
           {/* one tap, and the menu stays open so both can be set at once */}
-          <button type="button" role="menuitemcheckbox" aria-checked={look.ember} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ ember: !look.ember }); }}>{t('pf.a11y.ember')}</button>
           <button type="button" role="menuitemcheckbox" aria-checked={look.largeText} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ largeText: !look.largeText }); }}>{t('pf.a11y.text')}</button>
           <button type="button" role="menuitemcheckbox" aria-checked={look.liteData} className={`${link} pm-toggle`} onClick={(e) => { e.stopPropagation(); setLook({ liteData: !look.liteData }); }}>{t('pf.a11y.lite')}</button>
           <div className="pm-sep" role="separator" />

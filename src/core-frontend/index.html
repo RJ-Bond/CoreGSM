@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-ember="1">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#4f46e5" />
+    <meta name="theme-color" content="#0e0c0b" />
     <link rel="manifest" href="/api/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="description" content="CoreGSM: мониторинг игровых серверов и сообщения для Discord" />
@@ -18,7 +18,6 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>CoreGSM</title>
-    <style>html[data-look-pending] body { visibility: hidden; }</style>
     <script>
       // apply the visitor's theme (or the community's default) before first paint to avoid a flash
       try {
@@ -28,19 +27,9 @@
         // the schedule of the admin area: dark from 20:00 to 07:00 (NIGHT_FROM / NIGHT_TO in ui/theme.tsx)
         if (t === 'night') { var h = new Date().getHours(); t = h >= 20 || h < 7 ? 'dark' : 'light'; }
         if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-        // the look (the own choice, else the community's default) and its accent: no flash from the classic look to Ember
-        var own = localStorage.getItem('coregsm_look');
-        // a first visit knows neither the look nor the theme of the community until the panel answers: the page waits for the answer (at most 3 s)
-        // instead of showing the classic look and then changing it
-        if (own === null && localStorage.getItem('coregsm_look_default') === null) {
-          document.documentElement.setAttribute('data-look-pending', '1');
-          setTimeout(function () { document.documentElement.removeAttribute('data-look-pending'); }, 3000);
-        }
-        if (own === '1' || (own !== '0' && localStorage.getItem('coregsm_look_default') === 'ember')) {
-          document.documentElement.setAttribute('data-ember', '1');
-          var acc = localStorage.getItem('coregsm_look_accent');
-          if (acc === 'amber' || acc === 'coral' || acc === 'emerald') document.documentElement.setAttribute('data-ember-accent', acc);
-        }
+        // the accent the visitor picked, before the first paint
+        var acc = localStorage.getItem('coregsm_look_accent');
+        if (acc === 'amber' || acc === 'coral' || acc === 'emerald') document.documentElement.setAttribute('data-ember-accent', acc);
       } catch (e) {}
     </script>
   </head>

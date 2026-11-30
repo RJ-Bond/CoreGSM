@@ -130,7 +130,7 @@ async function shoot(cdp, base, row, outDir) {
   const vp = viewportOf(viewport);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: vp.mobile });
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
-  const script = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('coregsm_theme','${theme}');${opts.lang === 'en' ? `localStorage.setItem('coregsm_prefs',JSON.stringify({lang:'en'}));` : ''}${process.env.SHOTS_LOOK === 'ember' ? `localStorage.setItem('coregsm_look','1');` : ''}${process.env.SHOTS_SIZE ? `localStorage.setItem('coregsm_srv_size','${process.env.SHOTS_SIZE}');` : ''}${page.view ? `localStorage.setItem('coregsm_servers_view','${page.view}')` : `localStorage.removeItem('coregsm_servers_view')`}}catch{}` });
+  const script = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('coregsm_theme','${theme}');${opts.lang === 'en' ? `localStorage.setItem('coregsm_prefs',JSON.stringify({lang:'en'}));` : ''}${process.env.SHOTS_SIZE ? `localStorage.setItem('coregsm_srv_size','${process.env.SHOTS_SIZE}');` : ''}${page.view ? `localStorage.setItem('coregsm_servers_view','${page.view}')` : `localStorage.removeItem('coregsm_servers_view')`}}catch{}` });
 
   const errors = [];
   const warnings = [];
@@ -175,7 +175,7 @@ async function shoot(cdp, base, row, outDir) {
   if (c.clipped.length) warnings.push(`text cut off without an ellipsis: ${c.clipped.slice(0, 3).join(' | ')}`);
   if (c.tiny.length) warnings.push(`small tap targets: ${c.tiny.slice(0, 3).join(' | ')}`);
   if (c.noName.length) warnings.push(`controls without a name: ${c.noName.slice(0, 3).join(' | ')}`);
-  if (c.violet && c.violet.length) warnings.push(`the classic violet is still in the Ember look: ${c.violet.slice(0, 4).join(' | ')}`);
+  if (c.violet && c.violet.length) warnings.push(`violet where the accent should be: ${c.violet.slice(0, 4).join(' | ')}`);
   if (c.busy) warnings.push(`${c.busy} loading placeholders still on screen`);
   if (c.height > MAX_H) warnings.push(`the picture is cut at ${MAX_H}px of ${c.height}px`);
 

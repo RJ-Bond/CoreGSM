@@ -33,10 +33,8 @@ export const rulesText = () => getSetting('rules_text') ?? '';
 export const LOGO_PATH = path.join(path.dirname(process.env.DB_PATH ?? './data/coregsm.db'), 'brand-logo');
 export const LOGO_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 export const logoFile = () => Object.values(LOGO_TYPES).map((e) => `${LOGO_PATH}.${e}`).find((f) => fs.existsSync(f)) ?? null;
-/** does the community use the Ember look by default (graphite and orange): then its pictures and messages are drawn in it */
-export const emberLook = (): boolean => getSetting('default_look') === 'ember';
-/** the accent of a community that has not chosen a colour of its own: violet, or orange in the Ember look */
-export const defaultBrandColor = (): string => (emberLook() ? '#d6420a' : '#4f46e5');
+/** the accent of a community that has not chosen a colour of its own: the orange of the panel */
+export const defaultBrandColor = (): string => '#d6420a';
 export const brand = () => ({
   name: getSetting('brand_name') || 'CoreGSM',
   color: getSetting('brand_color') || defaultBrandColor(),
@@ -44,8 +42,6 @@ export const brand = () => ({
   preset: getSetting('brand_preset') || '',
   // the theme for visitors who have not picked one themselves
   theme: (['auto', 'light', 'dark'].includes(getSetting('default_theme') ?? '') ? getSetting('default_theme') : 'dark') as 'auto' | 'light' | 'dark',
-  // the look for visitors who have not chosen one themselves
-  look: (getSetting('default_look') === 'ember' ? 'ember' : 'classic') as 'classic' | 'ember',
   hasLogo: !!logoFile(),
   logoV: logoFile() ? Math.floor(fs.statSync(logoFile()!).mtimeMs) : 0,
 });

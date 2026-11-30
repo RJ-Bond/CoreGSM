@@ -78,16 +78,16 @@ describe('admin shortcuts', () => {
 
 describe('appearance', () => {
   it('normalises stored values', () => {
-    expect(normalizeAppearance(null)).toEqual({ reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false, ember: false });
-    expect(normalizeAppearance({ reduceMotion: true, largeText: 'yes' })).toEqual({ reduceMotion: true, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false, ember: false });
+    expect(normalizeAppearance(null)).toEqual({ reduceMotion: false, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false });
+    expect(normalizeAppearance({ reduceMotion: true, largeText: 'yes' })).toEqual({ reduceMotion: true, largeText: false, highContrast: false, liteData: false, noMap: false, shapes: false, oled: false });
   });
 
   it('a preset is recognised by its options, a custom mix is not', () => {
-    expect(presetOf(PRESETS.classic)).toBe('classic');
+    expect(presetOf(PRESETS.standard)).toBe('standard');
     expect(presetOf(PRESETS.contrast)).toBe('contrast');
     expect(presetOf(PRESETS.soft)).toBe('soft');
     expect(presetOf(PRESETS.oled)).toBe('oled');
-    expect(presetOf({ ...PRESETS.classic, largeText: true })).toBeNull();
+    expect(presetOf({ ...PRESETS.standard, largeText: true })).toBeNull();
     expect(presetOf(normalizeAppearance({ reduceMotion: true, liteData: true }))).toBe('soft');
   });
 

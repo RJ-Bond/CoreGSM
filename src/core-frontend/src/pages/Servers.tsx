@@ -1,6 +1,5 @@
 import { useLive } from '../ui/live';
 import { haptic } from '../ui/haptic';
-import { useAppearance } from '../appearance';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { lonelyTile, useGridColumns } from '../components/servers/gridLogic';
 import { pickHeroBy, readHeroMode, saveHeroMode, type HeroMode } from '../components/servers/heroLogic';
@@ -159,8 +158,6 @@ function ServerList() {
   useI18n();
   const phone = useIsPhone();
   const { me, isAdmin } = useAuth();
-  const [look] = useAppearance();
-  const ember = look.ember;
   const [favs, setFavs] = useState<number[]>([]);
   const [favsLoaded, setFavsLoaded] = useState(false);
   const [filterPicked, setFilterPicked] = useState(false);
@@ -273,10 +270,9 @@ function ServerList() {
   const orderIdx = (id: number) => { const i = myOrder.indexOf(id); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   const rest = sorted.filter((s) => s.id !== hero?.id).sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)) || orderIdx(a.id) - orderIdx(b.id) || Number(a.online && a.players === 0) - Number(b.online && b.players === 0) || b.players - a.players);
   // Ember: the favourites are pinned above the rest, each group with its own heading
-  const pinFavs = ember && !!me && rest.some((s) => favs.includes(s.id)) && rest.some((s) => !favs.includes(s.id));
+  const pinFavs = !!me && rest.some((s) => favs.includes(s.id)) && rest.some((s) => !favs.includes(s.id));
   const pinned = pinFavs ? [...rest].sort((a, b) => Number(favs.includes(b.id)) - Number(favs.includes(a.id))) : rest;
   const offlineCount = servers.filter((s) => !s.online).length;
-  const liveLine = servers.length ? t('srv.sub.live', { n: online.reduce((a, s) => a + s.players, 0), s: online.length, total: servers.length }) : t('srv.sub.empty');
   const favCount = servers.filter((s) => favs.includes(s.id)).length;
   // a filter other than "all" turns the bento into a plain grid of the matching servers
   const effFilter: Filter = filter === 'fav' && !me ? 'all' : filter;
@@ -374,8 +370,8 @@ function ServerList() {
   return (
     <div className="space-y-5">
       <header className="home-head">
-        <h1>{ember && me ? greeting(me.username) : t('nav.servers')}</h1>
-        <p className="home-head-sub">{ember ? today() : me ? `${greeting(me.username)}. ${liveLine}` : liveLine}</p>
+        <h1>{me ? greeting(me.username) : t('nav.servers')}</h1>
+        <p className="home-head-sub">{today()}</p>
         <span className="srv-head-actions">
           <LiveBadge at={updatedAt} onRefresh={() => void refreshNow()} busy={refreshing} staleAfter={90_000} />
           <HomeBlocksMenu blocks={home} onChange={setHome} heroMode={heroMode} onHeroMode={setHeroMode} {...(effView === 'tiles' && !phone ? { size, onSize: setSize } : {})} {...(canSelect && !selOn ? { onSelect: () => setSelecting(true) } : {})} />

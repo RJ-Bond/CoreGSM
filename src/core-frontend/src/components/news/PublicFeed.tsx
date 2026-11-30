@@ -62,11 +62,10 @@ export function newsWhen(at: number): string {
 
 const hex = (n: number | undefined) => `#${(n ?? 0x5b4fe0).toString(16).padStart(6, '0')}`;
 
-/** the Ember look: the picture in front of a title is the rubric's job, not the title's */
+/** the picture in front of a title is the rubric's job, not the title's */
 const isPicture = (c: string) => /^\p{Extended_Pictographic}$/u.test(c);
 const isGlue = (c: string) => c === '‍' || c === '️' || /^\p{Emoji_Modifier}$/u.test(c) || /^\s$/u.test(c);
 const plainTitle = (title: string): string => {
-  if (typeof document === 'undefined' || document.documentElement.dataset.ember !== '1') return title;
   const chars = Array.from(title);
   if (!chars.length || !isPicture(chars[0])) return title;
   let i = 0;

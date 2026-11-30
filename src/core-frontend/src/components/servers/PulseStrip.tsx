@@ -3,7 +3,6 @@ import { useId, useState, type JSX, type PointerEvent } from 'react';
 import { AnimatedNumber, fmtTime, LAG_PING, num } from '../../ui';
 import { IconError, IconOk, IconWarn, IconWrench, IconClock } from '../../icons';
 import { t, useI18n } from '../../i18n';
-import { useAppearance } from '../../appearance';
 import type { Server } from '../../api';
 import { chartPoints, chartStart, hasEnoughHistory, pulseOf, type OverviewData, type PulseState } from './overviewLogic';
 
@@ -93,14 +92,13 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
   // one narrow strip; opened, it shows the big chart (remembered in this browser)
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } });
   const toggle = () => setOpen((v) => { try { localStorage.setItem(OPEN_KEY, v ? '0' : '1'); } catch { /* not remembered */ } return !v; });
-  const [{ ember }] = useAppearance();
   const { state, problems } = pulseOf(servers);
   const online = servers.filter((s) => s.online);
   const players = online.reduce((n, s) => n + s.players, 0);
   const pings = online.filter((s) => s.ping != null).map((s) => s.ping as number);
   const avg = pings.length ? Math.round(pings.reduce((a, b) => a + b, 0) / pings.length) : null;
 
-  // problems are one slim alert row (icon, count, names, arrow); the strip below stays neutral
+  // with a problem the title is a link to it
   const alert = state === 'bad' || state === 'warn';
   let title = '';
   let sub = '';
@@ -128,30 +126,12 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
   }
   const first = problems[0];
   return (
-    <div className="pulse-wrap">
-      {alert && first && !ember && (
-        <a
-          className={`pulse-alert pulse-alert-${state}`}
-          href={problems.length === 1 ? `/servers/${first.id}` : '#srv-list'}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-            e.preventDefault();
-            if (problems.length === 1) onOpen?.(first);
-            else document.getElementById('srv-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-        >
-          <span className="pulse-alert-icon" aria-hidden>{ICON[state]}</span>
-          <span className="pulse-alert-title">{title}</span>
-          <span className="pulse-alert-names">{sub}</span>
-          <span className="pulse-alert-go" aria-hidden>→</span>
-        </a>
-      )}
     <section className={`pulse pulse-${state} ${open ? 'is-open' : 'is-compact'}`} aria-label={t('srv.pulse.label')}>
       <button type="button" className="pulse-line" aria-expanded={open} onClick={toggle}>
         <b>{t('srv.pulse.line', { n: players, s: online.length, total: servers.length })}</b>
         <span aria-hidden className="pulse-chev">▾</span>
       </button>
-      {ember && !(quietDown && state === 'bad') && (
+      {!(quietDown && state === 'bad') && (
         <div className="pulse-state" role="status">
           <span className="pulse-icon" aria-hidden>{ICON[state]}</span>
           {alert && first ? (
@@ -166,13 +146,6 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
               }}
             >{title}</a>
           ) : <span className="pulse-title">{title}</span>}
-          {sub && <span className="pulse-sub">{sub}</span>}
-        </div>
-      )}
-      {!alert && !ember && (
-        <div className="pulse-state" role="status">
-          <span className="pulse-icon" aria-hidden>{ICON[state]}</span>
-          <span className="pulse-title">{title}</span>
           {sub && <span className="pulse-sub">{sub}</span>}
         </div>
       )}
@@ -198,6 +171,5 @@ export function PulseStrip({ servers, overview, uptime, now, onOpen, quietDown =
       <PlayersChart data={overview} now={now} />
       <button type="button" className="pulse-toggle" aria-expanded={open} onClick={toggle} title={t(open ? 'srv.pulse.less' : 'srv.pulse.more.btn')} aria-label={t(open ? 'srv.pulse.less' : 'srv.pulse.more.btn')}><span aria-hidden>▾</span></button>
     </section>
-    </div>
   );
 }

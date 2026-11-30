@@ -9,7 +9,7 @@ describe('letter layout', () => {
     assert.match(r.html, /Second &amp; line/);
     assert.match(r.html, /href="https:\/\/p\.example\.ru\/#\/reset\/abc"/);
     assert.match(r.html, /Set a password/);
-    assert.ok(r.html.includes('background:#4f46e5'), 'the default accent');
+    assert.ok(r.html.includes('background:#d6420a'), 'the default accent');
     assert.equal(r.text, 'Hello\nSecond & line\n\nSet a password: https://p.example.ru/#/reset/abc\n\n— My <Club>');
   });
   it('without a button there is no button markup, and nothing from the text can become markup', () => {

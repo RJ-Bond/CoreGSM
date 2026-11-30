@@ -1,24 +1,18 @@
 /** Settings → Branding: community name, accent colours, theme presets and logo. */
-import { GAME_PRESETS, THEME_PRESETS, type ThemePreset } from '../../gameThemes';
+import { THEME_PRESETS, type ThemePreset } from '../../gameThemes';
 import '../../styles/admin.css';
-import { useEffect, useRef, useState } from 'react';
-import { onAccentChange, paintBrand } from '../../accent';
+import { useState } from 'react';
 import { api, getToken } from '../../api';
 import { useAuth } from '../../auth';
 import { parseHex } from '../../colors';
-import { AccentPicker } from '../../components/AccentPicker';
-import { ErrorLine, FieldError, GameAvatar, IconCheck, Logo, SaveBadge, Section, TextField, toast, useAutosave, errText } from '../../ui';
+import { ErrorLine, FieldError, Logo, SaveBadge, Section, TextField, toast, useAutosave, errText } from '../../ui';
 import { useSaveBar, useSaveBarActive } from '../../saveBar';
 import { errorText } from '../../apiErrors';
 import { t, useI18n } from '../../i18n';
-import { useAppearance } from '../../appearance';
-
-
 
 /** название, цвет и логотип сообщества: изменения сохраняются сами */
 export function BrandCard() {
   useI18n();
-  const [{ ember }] = useAppearance();
   const { access, reload } = useAuth();
   const b = access.brand;
   const [name, setName] = useState(b.name);
@@ -28,25 +22,9 @@ export function BrandCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const swatches = ['#4f46e5', '#7c3aed', '#db2777', '#e11d48', '#ea580c', '#16a34a', '#0891b2', '#2563eb'];
-  const savedRef = useRef(b);
-  savedRef.current = b;
 
   const pickColor = (c: string) => { setColor(c); setColor2(''); setPreset(''); };
   const pickPreset = (p: ThemePreset) => { setColor(p.c1); setColor2(p.c2); setPreset(p.id); };
-
-  // live preview of the chosen colours across the whole panel (a game accent chosen in «Внешний вид» still wins, see accent.ts)
-  useEffect(() => {
-    paintBrand(color, color2 || undefined);
-    const root = document.documentElement;
-    const mo = new MutationObserver(() => paintBrand(color, color2 || undefined));
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    const off = onAccentChange(() => paintBrand(color, color2 || undefined));
-    return () => {
-      mo.disconnect();
-      off();
-      paintBrand(savedRef.current.color, savedRef.current.color2 || undefined);
-    };
-  }, [color, color2]);
 
   // name and colours are saved as you go: on a pause, on leaving the name field, on picking a colour
   const form = { name, color, color2, preset };
@@ -109,23 +87,6 @@ export function BrandCard() {
         </select>
         <p className="mt-1 text-sm font-semibold text-mute">{t('d2.brand.themeNote')}</p>
       </div>
-      <div>
-        <label htmlFor="brand-look" className="label">{t('d2.brand.look')}</label>
-        <select
-          id="brand-look"
-          className="input"
-          value={b.look ?? 'classic'}
-          onChange={(e) => {
-            void api('/branding/look', 'PUT', { look: e.target.value })
-              .then(() => { toast(t('d2.brand.t.look')); return reload(); })
-              .catch((err: Error) => toast(err.message, 'err'));
-          }}
-        >
-          <option value="classic">{t('d2.brand.look.classic')}</option>
-          <option value="ember">{t('d2.brand.look.ember')}</option>
-        </select>
-        <p className="mt-1 text-sm font-semibold text-mute">{t('d2.brand.lookNote')}</p>
-      </div>
       <TextField
         id="brand-name"
         label={t('d2.sf.name')}
@@ -138,7 +99,7 @@ export function BrandCard() {
       />
       <div>
         <span className="label">{t('d2.brand.theme')}</span>
-        {ember && <p className="mb-2 text-sm font-semibold text-mute">{t('d2.brand.emberNote')}</p>}
+        <p className="mb-2 text-sm font-semibold text-mute">{t('d2.brand.colorNote')}</p>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {THEME_PRESETS.map((p) => {
             const on = preset === p.id;
@@ -152,23 +113,6 @@ export function BrandCard() {
         </div>
       </div>
       <div>
-        <span className="label">{t('d2.brand.gameThemes')}</span>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {GAME_PRESETS.map((p) => {
-            const on = preset === p.id;
-            return (
-              <button type="button" key={p.id} onClick={() => pickPreset(p)} aria-pressed={on} className={`gt-card ${on ? 'is-on' : ''}`}>
-                <span className="gt-art" style={{ backgroundImage: `${p.art ? `linear-gradient(135deg, ${p.c1}cc, ${p.c2}ee), url("${p.art.replace('.jpg', '@s.jpg')}")` : `linear-gradient(135deg, ${p.c1}, ${p.c2})`}` }}>
-                  <GameAvatar game={p.game!} size={30} glass />
-                </span>
-                <span className="mt-1.5 block px-0.5 text-sm font-extrabold">{p.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-1.5 text-sm font-semibold text-mute">{t('d2.brand.gameThemesNote')}</p>
-      </div>
-      <div>
         <span className="label">{t('d2.brand.ownColor')}</span>
         <div className="flex flex-wrap items-center gap-2">
           {swatches.map((c) => (
@@ -177,22 +121,6 @@ export function BrandCard() {
           <input type="color" value={parseHex(color) ? color : '#4f46e5'} onChange={(e) => pickColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded-ui-sm border border-line bg-card" aria-label={t('d2.brand.ownColor')} />
         </div>
         <FieldError id="brand-color-err" text={colorError} />
-      </div>
-      <div>
-        <span className="label">{t('d2.brand.preview')}</span>
-        <div className="flex flex-wrap items-center gap-4 rounded-ui-lg border border-line bg-soft p-4">
-          <Logo size={44} />
-          <div className="min-w-0">
-            <div className="truncate text-base font-black">{name.trim() || 'CoreGSM'}</div>
-            <div className="text-sm font-semibold text-mute">{t('d2.brand.tagline')}</div>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="btn pointer-events-none" aria-hidden>{t('d2.brand.button')}</span>
-            <span className="grid h-9 w-9 place-items-center rounded-ui-md bg-linear-to-br from-brand to-brand-2 text-white shadow-1" aria-hidden>
-              <IconCheck size={18} />
-            </span>
-          </div>
-        </div>
       </div>
       <div>
         <span className="label">{t('d2.brand.logo')}</span>
@@ -207,9 +135,6 @@ export function BrandCard() {
         </div>
       </div>
       <ErrorLine text={error} />
-      <div className="border-t border-line pt-4">
-        <AccentPicker />
-      </div>
     </Section>
   );
 }

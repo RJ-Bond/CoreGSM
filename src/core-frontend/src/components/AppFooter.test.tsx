@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AppFooter, CHANGELOG_URL, PROJECT_URL, footVersionText } from './ShellExtras';
+import { AppFooter, CHANGELOG_URL, footVersionText } from './ShellExtras';
 
 describe('footVersionText', () => {
   it('writes a readable version as «v1.0.0.50»', () => expect(footVersionText('1.0.0.50')).toBe('v1.0.0.50'));
@@ -8,10 +8,12 @@ describe('footVersionText', () => {
 });
 
 describe('AppFooter', () => {
-  it('shows the version of the panel with a tooltip', () => {
+  it('shows the version of the panel with a tooltip, leading to the changelog', () => {
     const html = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.0.50" />);
     expect(html).toContain('v1.0.0.50');
     expect(html).toContain('app-foot-ver');
+    expect(html).toContain(`href="${CHANGELOG_URL}"`);
+    expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toMatch(/title="[^"]*1\.0\.0\.50[^"]*"/);
   });
 
@@ -20,25 +22,10 @@ describe('AppFooter', () => {
     expect(renderToStaticMarkup(<AppFooter brand="CoreGSM" />)).not.toContain('app-foot-ver');
   });
 
-  it('has an svg icon for every link and for the version, all hidden from screen readers', () => {
-    const html = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.0.50" />);
-    expect((html.match(/<svg/g) ?? []).length).toBe(7);
-    expect((html.match(/aria-hidden="true"/g) ?? []).length).toBeGreaterThanOrEqual(7);
-  });
-
-  it('the default brand leads to the project and the version to the changelog; a custom name stays plain', () => {
-    const own = renderToStaticMarkup(<AppFooter brand="CoreGSM" version="1.0.91" />);
-    expect(own).toContain(`href="${PROJECT_URL}"`);
-    expect(own).toContain(`href="${CHANGELOG_URL}"`);
-    expect(own).toContain('rel="noopener noreferrer"');
-    const custom = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.91" />);
-    expect(custom).not.toContain(PROJECT_URL + '"');
-    expect(custom).toContain(`href="${CHANGELOG_URL}"`);
-  });
-
-  it('keeps the brand and the section links', () => {
-    const html = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.0.50" />);
+  it('keeps the brand, and the section links where they are asked for', () => {
+    const html = renderToStaticMarkup(<AppFooter brand="Моя панель" version="1.0.0.50" links />);
     expect(html).toContain('Моя панель');
-    expect(html).toContain('href="/servers"');
+    expect(html).toContain('href="/status"');
+    expect(renderToStaticMarkup(<AppFooter brand="Моя панель" />)).not.toContain('href="/status"');
   });
 });

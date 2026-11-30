@@ -18,7 +18,7 @@ import { incidentsSince } from './incidents.js';
 import { avatarColor, initialOf } from '../images/cardLogic.js';
 import { busiestDay, busyWindow, changePct, dailyPeaks, sparkPoints, splitServers, stripCommonPrefix, trendText, uptimeBar, weekEvents, windowText, type WeekEvent, wrapName } from './digestLogic.js';
 import { localParts } from '../admin/localTime.js';
-import { brand, emberLook, publicBase } from '../admin/site.js';
+import { brand, publicBase } from '../admin/site.js';
 import { param } from '../http.js';
 import { log } from '../logger.js';
 
@@ -156,14 +156,8 @@ const dateRu = (t: number) => new Date(t).toLocaleDateString('ru-RU', { day: 'nu
 
 export type DigestTheme = 'dark' | 'light';
 const PALETTES: Record<DigestTheme, { bgA: string; bgB: string; ink: string; ink2: string; ink3: string; ink4: string; card: string; ok: string; bad: string; warn: string; glow: string }> = {
-  dark: { bgA: '#15122b', bgB: '#0b0a16', ink: '#ffffff', ink2: 'rgba(255,255,255,.75)', ink3: 'rgba(255,255,255,.6)', ink4: 'rgba(255,255,255,.45)', card: 'rgba(255,255,255,.07)', ok: '#7ee2a8', bad: '#ff8a8a', warn: '#ffd27a', glow: '88' },
-  light: { bgA: '#f7f5ff', bgB: '#e6e3f6', ink: '#17142b', ink2: 'rgba(23,20,43,.78)', ink3: 'rgba(23,20,43,.62)', ink4: 'rgba(23,20,43,.5)', card: 'rgba(23,20,43,.06)', ok: '#0f7a52', bad: '#c0392b', warn: '#946200', glow: '33' },
-};
-
-// the Ember look of the community: graphite and warm paper instead of the violet night
-const EMBER_PALETTES: typeof PALETTES = {
-  dark: { ...PALETTES.dark, bgA: '#1a1715', bgB: '#0e0c0b' },
-  light: { ...PALETTES.light, bgA: '#fbf7f1', bgB: '#efe8dd', ink: '#17161a', ink2: 'rgba(23,22,26,.78)', ink3: 'rgba(23,22,26,.62)', ink4: 'rgba(23,22,26,.5)', card: 'rgba(40,30,20,.06)' },
+  dark: { bgA: '#1a1715', bgB: '#0e0c0b', ink: '#ffffff', ink2: 'rgba(255,255,255,.75)', ink3: 'rgba(255,255,255,.6)', ink4: 'rgba(255,255,255,.45)', card: 'rgba(255,255,255,.07)', ok: '#7ee2a8', bad: '#ff8a8a', warn: '#ffd27a', glow: '88' },
+  light: { bgA: '#fbf7f1', bgB: '#efe8dd', ink: '#17161a', ink2: 'rgba(23,22,26,.78)', ink3: 'rgba(23,22,26,.62)', ink4: 'rgba(23,22,26,.5)', card: 'rgba(40,30,20,.06)', ok: '#0f7a52', bad: '#c0392b', warn: '#946200', glow: '33' },
 };
 
 const SANS = '"DejaVu Sans", "Liberation Sans", sans-serif';
@@ -177,15 +171,15 @@ function fitText(ctx: any, text: string, max: number): string {
 }
 
 export async function renderDigest(d: Digest, theme: DigestTheme = digestSettings().theme): Promise<Buffer> {
-  const P = emberLook() ? EMBER_PALETTES[theme] : PALETTES[theme];
+  const P = PALETTES[theme];
   const W = 1200;
   const H = 675;
   const canvas = new Canvas(W, H);
   const ctx: any = canvas.getContext('2d');
   const b = brand();
-  const accent = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5a4bd1';
+  const accent = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#d6420a';
 
-  // background: deep night with the brand colour glowing from the top left
+  // background: graphite (or paper) with the brand colour glowing from the top left
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, P.bgA);
   bg.addColorStop(1, P.bgB);

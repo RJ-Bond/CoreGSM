@@ -194,7 +194,6 @@
 /* the open section of the side column: no underline of the old header */
 :root[data-ember='1'] .hdr-nav .seg-item::after { display: none; }
 
-:root[data-ember='1'] .pulse-wrap { display: grid; gap: 12px; }
 
 /* an offline server in the community list is dimmed, but the words «не в сети» keep their colour and contrast */
 :root[data-ember='1'] .cm-srv.is-off { opacity: 1; }

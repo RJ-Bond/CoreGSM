@@ -1,13 +1,10 @@
-import { applyDefaultLook, useAppearance } from './appearance';
 import MapBackground from './components/MapBackground';
 import { onPageTitleDetail, tabTitle } from './pageTitle';
 import { NewsUnreadDot } from './components/news/newsSeen';
 import { UpdateBadge, shownUpdate, useUpdatePolling, useUpdateState } from './components/UpdateBadge';
-import { paintGameTheme } from './gameThemes';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, clearCache, getToken, setToken, type Access, type Me } from './api';
 import { AuthContext } from './auth';
-import { onAccentChange, paintBrand, useAutoAccent } from './accent';
 import NotificationBell from './components/NotificationBell';
 import AttentionBell from './components/AttentionBell';
 import RulesBanner from './components/RulesBanner';
@@ -93,40 +90,11 @@ const ADMIN_TITLES: Record<string, string> = {
 const DEFAULT_ACCESS: Access = { publicPanel: true, registration: true, registrationMode: 'open', rules: '', discordLogin: false, brand: { name: 'CoreGSM', color: '#4f46e5', hasLogo: false, logoV: 0 } };
 
 /**
- * Brand colour, name and tab colour; recomputed when the theme flips.
- * Safeguards: white text on filled buttons keeps >= 4.5:1 (the fill is darkened, hue kept); brand-coloured text (--link)
- * keeps >= 4.5:1 on the card and soft surfaces of the current theme (darkened in light, lightened in dark).
- */
-/**
- * `known`: the answer of the panel about itself has arrived. Until then `b` is only a placeholder with no theme and no look, and applying it
- * would turn a page that the inline script of index.html has just painted in the Ember look back to the classic one (and write that
- * into the remembered defaults) until the answer came: a second of the old design on every reload.
+ * The theme of the community for visitors who have not picked one. `known`: the answer of the panel about itself has arrived;
+ * until then `b` is only a placeholder.
  */
 function useBrand(b: Access['brand'], known: boolean) {
-  // the community's default theme, for visitors who have not picked one
   useEffect(() => { if (known) applyDefaultTheme(b.theme ?? 'dark'); }, [b.theme, known]);
-  // the community's default look, for visitors who have not chosen one in their profile
-  useEffect(() => { if (known) { applyDefaultLook(b.look ?? 'classic'); document.documentElement.removeAttribute('data-look-pending'); } }, [b.look, known]);
-  // a game theme also tints the page glow and lays the game's picture across the top
-  useEffect(() => { if (known) paintGameTheme(b.preset); }, [b.preset, known]);
-  useEffect(() => {
-    if (!known) return undefined;
-    const root = document.documentElement;
-    // paintBrand (accent.ts) applies the community colour, or the game accent chosen in «Внешний вид»
-    const apply = () => paintBrand(b.color, b.color2);
-    apply();
-    const mo = new MutationObserver(apply);
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    const off = onAccentChange(apply);
-    // "as in the system" theme: follow the OS switching while the page is open
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener?.('change', apply);
-    return () => {
-      mo.disconnect();
-      off();
-      mq.removeEventListener?.('change', apply);
-    };
-  }, [b.color, b.color2, known]);
 }
 
 interface Boot { ready: boolean; offline: boolean; needsSetup: boolean; me: Me | null; access: Access }
@@ -139,7 +107,6 @@ const IconSearch = () => (
 );
 
 export default function App() {
-  const [{ ember }] = useAppearance();
   const { page: rawPage, sub } = useRoute();
   // the bottom bar of a phone returns to the place you left in a section
   const here = sub ? `/${rawPage}/${sub}` : `/${rawPage}`;
@@ -292,7 +259,6 @@ export default function App() {
   }, [load]);
 
   useBrand(access.brand, boot.ready && !boot.offline);
-  useAutoAccent(boot.ready && !boot.offline && !boot.needsSetup, { page: rawPage, sub });
 
   // Ctrl/Cmd+K: the command palette (not over another dialog, not on the sign-in screens)
   useEffect(() => {
@@ -456,7 +422,7 @@ export default function App() {
       <MapBackground />
       <Tooltips />
       <div className={`app-wrap mx-auto min-h-full ${page === 'admin' ? 'max-w-[100rem]' : 'max-w-6xl'} px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-6 sm:pt-4 md:pb-16`}>
-        {ember && <TopLine />}
+        <TopLine />
         <header className="hdr glass sticky top-2 z-30 mb-5 flex items-center gap-x-2 rounded-ui-xl py-2 pl-3 pr-2 sm:top-3 md:mb-7 md:gap-x-3 md:pl-4">
           <a href="/servers" aria-label={access.brand.name} className="flex min-w-0 items-center gap-2.5 text-xl font-black tracking-tight max-md:flex-1 sm:text-[22px] md:max-w-60 md:shrink-0">
             <Logo size={34} alt="" />
@@ -529,7 +495,7 @@ export default function App() {
           {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} isStaff={isStaff} isAdmin={!!isAdmin} />}
         </Suspense>
 
-        <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} compact={page === 'admin' || ember} links={page !== 'admin'} />
+        <AppFooter brand={access.brand.name} version={isStaff ? access.version : null} links={page !== 'admin'} />
 
         <nav
           className={`nav-bottom glass fixed inset-x-3 z-40 mx-auto max-w-md rounded-ui-xl md:hidden ${navHidden ? 'is-hidden' : ''}`}

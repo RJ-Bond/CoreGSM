@@ -23,43 +23,36 @@ async function gameImage(game: string): Promise<any> {
   return imageCache.get(game);
 }
 
-// the dark panel palette (matches the web panel's default theme)
-const C = {
-  bg: '#0e0c1b',
-  bg2: '#17142c',
-  ink: '#f4f2ff',
-  mute: '#9a95c4',
-  dim: '#6a6596',
-  line: 'rgba(255, 255, 255, 0.08)',
-  soft: 'rgba(255, 255, 255, 0.06)',
-  brand: '#7b6cf6',
+// the two palettes of the panel: graphite and warm paper, an orange accent
+const DARK = {
+  bg: '#0e0c0b',
+  bg2: '#1a1715',
+  ink: '#f6f2ee',
+  mute: '#b2aca6',
+  dim: '#7d766f',
+  line: 'rgba(255, 240, 230, 0.09)',
+  soft: 'rgba(255, 240, 230, 0.06)',
+  brand: '#ff7a3c',
   ok: '#3ddc84',
   warn: '#f6b73c',
   bad: '#ff5d6c',
-  veil: 'rgba(10, 8, 20, 0.5)',
+  veil: 'rgba(14, 12, 11, 0.5)',
 };
-const LIGHT: typeof C = {
-  bg: '#f3f3fa',
+const LIGHT: typeof DARK = {
+  bg: '#f4f0e9',
   bg2: '#ffffff',
-  ink: '#14151f',
-  mute: '#5d6080',
-  dim: '#8a8da6',
-  line: 'rgba(20, 21, 40, 0.1)',
-  soft: 'rgba(20, 21, 40, 0.06)',
-  brand: '#5b4fe0',
+  ink: '#17161a',
+  mute: '#524f58',
+  dim: '#8a847c',
+  line: 'rgba(40, 30, 20, 0.1)',
+  soft: 'rgba(40, 30, 20, 0.06)',
+  brand: '#d6420a',
   ok: '#12a05a',
   warn: '#c98a0a',
   bad: '#e03a4a',
-  veil: 'rgba(244, 244, 250, 0.6)',
+  veil: 'rgba(244, 240, 233, 0.6)',
 };
-const PALETTES = { dark: C, light: LIGHT };
-// the «Ember» look of the community (the default look in the admin settings): graphite and an orange accent
-const EMBER_DARK: typeof C = { ...C, bg: '#0e0c0b', bg2: '#1a1715', ink: '#f6f2ee', mute: '#b2aca6', dim: '#7d766f', line: 'rgba(255, 240, 230, 0.09)', soft: 'rgba(255, 240, 230, 0.06)', brand: '#ff7a3c', veil: 'rgba(14, 12, 11, 0.5)' };
-const EMBER_LIGHT: typeof C = { ...LIGHT, bg: '#f4f0e9', bg2: '#ffffff', ink: '#17161a', mute: '#524f58', dim: '#8a847c', line: 'rgba(40, 30, 20, 0.1)', soft: 'rgba(40, 30, 20, 0.06)', brand: '#d6420a', veil: 'rgba(244, 240, 233, 0.6)' };
-/** does the community use the Ember look by default (then its pictures are drawn in it) */
-const emberLook = (): boolean => getSetting('default_look') === 'ember';
-/** the palette of a theme in the look of the community */
-const paletteOf = (theme: 'dark' | 'light'): typeof C => (emberLook() ? (theme === 'dark' ? EMBER_DARK : EMBER_LIGHT) : PALETTES[theme]);
+const paletteOf = (theme: 'dark' | 'light'): typeof DARK => (theme === 'dark' ? DARK : LIGHT);
 
 const COVERS_DIR = fileURLToPath(new URL('../../assets/covers/', import.meta.url));
 /** the picture of a game that ships a default cover (a smaller copy of the panel's one), or null */
@@ -149,7 +142,7 @@ function last24h(serverId: number, now: number): { players: number; down: boolea
 
 async function renderCardNow(serverId: number, opts: CardOpts): Promise<Buffer | null> {
   const C = paletteOf(opts.theme);
-  const key = `${serverId}:${opts.style}:${opts.theme}:${emberLook() ? 'e' : 'c'}`;
+  const key = `${serverId}:${opts.style}:${opts.theme}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 10_000) return hit.buf;
 
@@ -513,7 +506,7 @@ interface StripData {
 }
 
 /** the low card, 1200x240: for page headers, forums and chat messages */
-async function drawStrip(C: typeof PALETTES.dark, d: StripData): Promise<Buffer> {
+async function drawStrip(C: typeof DARK, d: StripData): Promise<Buffer> {
   const SW = 1200, SH = 240;
   const canvas = new Canvas(SW, SH);
   const ctx: any = canvas.getContext('2d');
@@ -666,7 +659,7 @@ const allCache = new Map<string, { at: number; buf: Buffer }>();
 
 /** one picture with every server: a header with the totals and a row per server */
 export async function renderAllCard(theme: CardOpts['theme'] = 'dark'): Promise<Buffer> {
-  const allKey = `${theme}:${emberLook() ? 'e' : 'c'}`;
+  const allKey = `${theme}`;
   const hit = allCache.get(allKey);
   if (hit && Date.now() - hit.at < 10_000) return hit.buf;
   const C = paletteOf(theme);

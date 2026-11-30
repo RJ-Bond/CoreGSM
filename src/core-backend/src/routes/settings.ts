@@ -140,12 +140,6 @@ router.put('/api/branding/theme', admin, (req, res) => {
   setSetting('default_theme', b.data.theme);
   res.json(brand());
 });
-router.put('/api/branding/look', admin, (req, res) => {
-  const b = z.object({ look: z.enum(['classic', 'ember']) }).safeParse(req.body);
-  if (!b.success) return res.status(400).json({ error: 'Неверные данные' });
-  setSetting('default_look', b.data.look);
-  res.json(brand());
-});
 router.delete('/api/branding/logo', admin, (_req, res) => {
   const old = logoFile();
   if (old) fs.rmSync(old, { force: true });
@@ -172,8 +166,8 @@ router.get('/api/manifest.json', (_req, res) => {
     scope: '/',
     display: 'standalone',
     // the default theme is dark: the splash screen matches it
-    background_color: '#09090e',
-    theme_color: b.color,
+    background_color: '#0e0c0b',
+    theme_color: '#0e0c0b',
     categories: ['games', 'utilities'],
     shortcuts: [
       { name: 'Серверы', url: '/servers' },

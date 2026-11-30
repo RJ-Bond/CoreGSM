@@ -213,7 +213,6 @@
 .srv-new-chev { display: grid; place-items: center; color: rgb(var(--mute)); transition: transform .2s ease; }
 .srv-new-chev.open { transform: rotate(180deg); }
 .srv-new-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 10px 12px; }
-.srv-new-quiet { margin: 0; padding: 2px 14px 14px; font-size: var(--fs-md); font-weight: 600; color: rgb(var(--mute)); }
 .srv-new-h { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--mute)); }
 .srv-new-news { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--r-lg); background: rgb(var(--soft) / .7); transition: background-color .15s ease; }
 .srv-new-news:hover { background: rgb(var(--soft)); }
@@ -328,10 +327,6 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-addr-copy:hover svg, .srv-addr-copy:focus-visible svg { opacity: .8; }
 @media (hover: none) { .srv-addr-copy svg { opacity: .55; } }
 /* 12: «What's new» with nothing new is one quiet line */
-.srv-new-compact { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
-.srv-new-compact h2 { flex: none; }
-.srv-new-compact .srv-new-quiet { padding: 0 14px 0 0; flex: 1 1 14rem; min-width: 0; }
-.srv-new-compact .srv-new-head { width: auto; gap: 14px; }
 /* 13: the loading card has the shape of the hero: figures on the left, the curve on the right */
 @media (min-width: 900px) { .srv-hero-skel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 32px; } .srv-hero-skel > .skel-chart { grid-column: 2; grid-row: 1 / span 4; min-height: 190px; } }
 /* 5: the status and the admin link of the heading sit together */
@@ -459,7 +454,6 @@ html[data-motion='reduce'] .srv-new-chev, html[data-motion='reduce'] .srv-check,
 .srv-hero .spark-axis { background: none; padding: 0 2px; color: rgb(255 255 255 / .7); }
 
 /* ---------- calmer main page: one alert row, a neutral strip, quiet tiles ---------- */
-.pulse-wrap { display: grid; gap: 8px; }
 .pulse-alert { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px 6px 8px; border-radius: var(--r-lg); color: inherit; text-decoration: none; background: rgb(var(--card)); box-shadow: inset 0 0 0 1px rgb(var(--bad) / .4); transition: box-shadow .15s ease; }
 .pulse-alert-warn { box-shadow: inset 0 0 0 1px rgb(var(--warn) / .45); }
 .pulse-alert:hover { box-shadow: inset 0 0 0 1px rgb(var(--bad) / .7); }

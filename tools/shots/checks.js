@@ -56,7 +56,7 @@
     const p = pill.getBoundingClientRect(), c = cur.getBoundingClientRect();
     if (Math.abs(p.left - c.left) > 3 || Math.abs(p.top - c.top) > 3 || Math.abs(p.width - c.width) > 3) out.pillOff = `pill at ${Math.round(p.left)},${Math.round(p.top)} ${Math.round(p.width)}px, current tab at ${Math.round(c.left)},${Math.round(c.top)} ${Math.round(c.width)}px`;
   }
-  // the Ember look: elements still painted in the violet of the classic look (game colours, pictures and charts are content, not leftovers)
+  // elements painted violet where the orange accent belongs (game colours, pictures and charts are content, not leftovers)
   const violet = [];
   if (doc.dataset.ember === '1') {
     const hue = (c) => {

@@ -492,17 +492,6 @@
     background-image: var(--hex); opacity: var(--hex-a);
     -webkit-mask-image: linear-gradient(#000 25%, transparent 88%); mask-image: linear-gradient(#000 25%, transparent 88%);
   }
-  /* a game theme: the game's picture across the top of the page, dimmed into the page colour */
-  html[data-game-art] body {
-    background-image:
-      linear-gradient(180deg, rgb(var(--page) / .78) 0, rgb(var(--page) / .93) 34vh, rgb(var(--page)) 62vh),
-      var(--game-art),
-      radial-gradient(60% 38% at 50% -4%, rgb(var(--brand) / var(--au1)), transparent 100%);
-    background-size: 100% 100vh, 100% auto, 100% 110vh;
-    background-repeat: no-repeat, no-repeat, no-repeat;
-    background-position: top, top center, top;
-  }
-
   ::selection { @apply bg-brand/30; }
   :focus-visible { @apply outline-hidden ring-2 ring-link; }
   /* long words (usernames, addresses) must not stretch the layout. break-word, not anywhere: anywhere also lowers the
